@@ -208,9 +208,6 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
 )
 
 # ---------- Model & data ----------
-@st.cache_resource
-def load_model():
-    return tf.keras.models.load_model("models/crop_model_v2.keras")
 
 
 @st.cache_data

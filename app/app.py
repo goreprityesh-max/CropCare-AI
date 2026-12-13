@@ -6,7 +6,7 @@ import numpy as np
 import streamlit as st
 from PIL import Image, ImageOps
 
-st.set_page_config(page_title="Food & Crop Health Analyser", page_icon="🌿", layout="centered")
+st.set_page_config(page_title="Food & Crop Health Analyser", page_icon="🌿", layout="wide", initial_sidebar_state="collapsed")
 
 st.markdown(
     """
@@ -22,7 +22,7 @@ html, body, .stApp, .stApp * { font-family: 'Poppins', sans-serif; }
 }
 .stApp p, .stApp label, .stApp li, .stApp span { color: #eafff3; }
 header[data-testid="stHeader"] { background: transparent; }
-.block-container { max-width: 860px; padding-top: 2rem; position: relative; z-index: 1; }
+.block-container { max-width: 1080px; padding-top: 2rem; position: relative; z-index: 1; }
 .stApp::before, .stApp::after {
   content: ""; position: fixed; border-radius: 50%; filter: blur(70px); opacity: .32;
   pointer-events: none; z-index: 0; animation: drift 16s ease-in-out infinite alternate;
@@ -151,12 +151,6 @@ FILES = {
 # ---------------------------------------------------------------
 # Imports that can fail: show the real error instead of a redacted one
 # ---------------------------------------------------------------
-try:
-    from tensorflow import keras
-except Exception as e:
-    st.error(f"Import problem: {type(e).__name__}: {e}")
-    st.info("Check that requirements.txt installs tensorflow.")
-    st.stop()
 
 # ---------------------------------------------------------------
 # Knowledge base (disease info and tips)
@@ -279,13 +273,11 @@ def print_supported():
 # ---------------------------------------------------------------
 # Check files exist
 # ---------------------------------------------------------------
-missing = [
-    f for pair in FILES.values() for f in pair if not os.path.exists(os.path.join(MODEL_DIR, f))
-]
-if missing:
-    st.error("These files are missing from the models/ folder: " + ", ".join(missing))
-    st.write("Files found in models/:", sorted(os.listdir(MODEL_DIR)) if os.path.isdir(MODEL_DIR) else "folder not found")
-    st.stop()
+def missing_files():
+    return [
+        f for pair in FILES.values() for f in pair
+        if not os.path.exists(os.path.join(MODEL_DIR, f))
+    ]
 
 
 # ---------------------------------------------------------------
@@ -294,6 +286,8 @@ if missing:
 @st.cache_resource
 def load(name):
     model_file, label_file = FILES[name]
+    from tensorflow import keras
+
     model = keras.models.load_model(os.path.join(MODEL_DIR, model_file))
     with open(os.path.join(MODEL_DIR, label_file)) as f:
         labels = [line.strip() for line in f.read().splitlines() if line.strip()]
@@ -346,7 +340,10 @@ def result_card(title, badge, conf, tone="", extra=""):
 
 def show_result(pil_img):
     img = ImageOps.exif_transpose(pil_img).convert("RGB")
-    st.image(img, caption="Your photo", use_container_width=True)
+    try:
+        st.image(img, caption="Your photo", width="stretch")
+    except Exception:
+        st.image(img, caption="Your photo", use_container_width=True)
     img224 = img.resize((224, 224), Image.BILINEAR)
 
     with st.spinner("Analysing..."):
@@ -388,13 +385,45 @@ def show_result(pil_img):
 # UI
 # ---------------------------------------------------------------
 st.markdown(
-    '<div class="hero"><div class="leaf">🌿</div><h1>Food &amp; Crop Health Analyser</h1>'
-    '<p class="sub">Snap a leaf or fruit and get an instant health check.</p>'
-    '</div>'
-    '<div class="steps">'
-    '<div class="glass"><div class="ico">📸</div><b>1. Add a photo</b></div>'
-    '<div class="glass"><div class="ico">🧠</div><b>2. AI sorts and checks it</b></div>'
-    '<div class="glass"><div class="ico">✅</div><b>3. Get care tips</b></div></div>',
+    """
+<style>
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
+.brand { font-weight: 800; font-size: 1.35rem; padding: .35rem 0; white-space: nowrap; }
+.brand span { background: linear-gradient(90deg, #a7f3d0, #67e8f9); -webkit-background-clip: text;
+  background-clip: text; color: transparent !important; }
+[data-testid="stPageLink-NavLink"] { border-radius: 14px; justify-content: center;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 4px 0 rgba(0,0,0,.25), 0 10px 18px rgba(0,0,0,.3); transition: transform .2s, background .2s; }
+[data-testid="stPageLink-NavLink"]:hover { transform: translateY(-3px); background: rgba(52,211,153,.22); }
+[data-testid="stPageLink-NavLink"][aria-current="page"] { background: linear-gradient(135deg, #10b981, #06b6d4); }
+[data-testid="stPageLink-NavLink"] p { color: #eafff3 !important; font-weight: 600; }
+.stButton button { width: 100%; border: 0; border-radius: 16px; padding: .7rem 1rem; font-weight: 800;
+  background: linear-gradient(135deg, #10b981, #06b6d4); box-shadow: 0 6px 0 #065f46, 0 16px 26px rgba(0,0,0,.4);
+  transition: transform .2s, box-shadow .2s; }
+.stButton button p { color: #022 !important; font-size: 1.05rem; }
+.stButton button:hover { transform: translateY(-3px); box-shadow: 0 9px 0 #065f46, 0 22px 30px rgba(0,0,0,.45); }
+.pagetitle { text-align: center; font-weight: 800; font-size: 2rem; margin: .6rem 0 1rem; }
+.pagetitle small { display: block; font-weight: 400; font-size: .95rem; color: #a7f3d0 !important; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.stat { text-align: center; }
+.stat b { display: block; font-size: 2.3rem; font-weight: 800; background: linear-gradient(90deg, #a7f3d0, #67e8f9);
+  -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.steps .glass p { margin: .3rem 0 0; font-size: .85rem; opacity: .85; }
+.pipe { display: flex; align-items: stretch; gap: .6rem; flex-wrap: wrap; }
+.pipe .glass { flex: 1; min-width: 200px; text-align: center; }
+.pipe .arrow { align-self: center; font-size: 1.8rem; color: #67e8f9 !important; }
+.cbody { padding: 0 .9rem .9rem; }
+.cbody p { margin: 0 0 .5rem; }
+.fruitgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .8rem; }
+.fcard { display: flex; gap: 1rem; align-items: center; }
+.fcard .fi { font-size: 2.8rem; animation: bob 3.5s ease-in-out infinite; }
+.fcard p { margin: .2rem 0 .5rem; font-size: .85rem; opacity: .85; }
+.ok, .no { display: inline-block; font-size: .7rem; padding: .1rem .55rem; border-radius: 999px; margin-right: .2rem; }
+.ok { background: #34d399; color: #062a1a !important; }
+.no { background: #fb7185; color: #3b0610 !important; }
+.footer { text-align: center; opacity: .65; font-size: .8rem; margin: 2.2rem 0 .5rem; }
+</style>
+""",
     unsafe_allow_html=True,
 )
 
@@ -402,41 +431,155 @@ LEAF_ICONS = {"Potato": "🥔", "Tomato": "🍅", "Mango": "🥭"}
 FRUIT_ICONS = {"apple": "🍎", "banana": "🍌", "orange": "🍊", "tomato": "🍅"}
 
 
-def supported_html():
-    leaf = ""
-    for crop, icon in LEAF_ICONS.items():
-        conds = [k.split("___", 1)[1].replace("_", " ") for k in DISEASE_INFO if k.startswith(crop + "___")]
-        pills = "".join("<li>" + html.escape(c) + "</li>" for c in conds)
-        leaf += ('<details class="crop"><summary><span>' + icon + "</span>" + crop +
-                 "<em>" + str(len(conds)) + " conditions</em></summary><ul>" + pills + "</ul></details>")
-    fruit = "".join(
-        '<div class="fruit"><div class="fi">' + FRUIT_ICONS[f] + "</div><b>" + f.capitalize() +
-        '</b><span class="ok">Fresh</span><span class="no">Rotten</span></div>'
-        for f in FRUITS
+def tiles_html(steps):
+    return '<div class="tiles">' + "".join(
+        '<div class="tile"><b>' + str(i) + "</b><span>" + html.escape(s) + "</span></div>"
+        for i, s in enumerate(steps, 1)
+    ) + "</div>"
+
+
+def info_card(icon, title, text):
+    return ('<div class="glass"><div class="ico">' + icon + "</div><b>" + title + "</b><p>" + text + "</p></div>")
+
+
+def pagetitle(text, sub):
+    st.markdown('<div class="pagetitle">' + text + "<small>" + sub + "</small></div>", unsafe_allow_html=True)
+
+
+# ---------------- Page 1: Home ----------------
+def page_home():
+    st.markdown(
+        '<div class="hero"><div class="leaf">🌿</div><h1>Know your crop’s health in seconds</h1>'
+        '<p class="sub">An AI assistant that checks leaves for disease and fruit for freshness, '
+        "then tells you what to do next.</p></div>"
+        '<div class="stats">'
+        '<div class="glass stat"><b>3</b>Leaf crops</div><div class="glass stat"><b>4</b>Fruits</div>'
+        '<div class="glass stat"><b>' + str(len(DISEASE_INFO)) + '</b>Conditions</div>'
+        '<div class="glass stat"><b>3</b>AI models</div></div>',
+        unsafe_allow_html=True,
     )
+    mid = st.columns([1, 1.3, 1])[1]
+    if mid.button("🔬 Start analysing"):
+        st.switch_page(analyse)
+    st.markdown(
+        '<div class="sec">How it works</div><div class="steps">'
+        + info_card("📸", "1. Add a photo", "Upload a picture or use your camera.")
+        + info_card("🧠", "2. AI sorts and checks", "A router picks the right specialist model.")
+        + info_card("✅", "3. Get care tips", "See the result with simple treatment advice.")
+        + '</div><div class="sec">What you can do</div><div class="steps">'
+        + info_card("🍃", "Leaf disease check", "Spot diseases and pests on potato, tomato and mango leaves.")
+        + info_card("🍎", "Fresh or rotten", "Tell fresh from rotten apples, bananas, oranges and tomatoes.")
+        + info_card("💊", "Care and storage tips", "Practical advice for every result, no guesswork.")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ---------------- Page 2: Analyse ----------------
+def page_analyse():
+    pagetitle("🔬 Analyse", "Upload a photo or use your camera")
+    miss = missing_files()
+    if miss:
+        st.error("These files are missing from the models/ folder: " + ", ".join(miss))
+        st.write("Files found in models/:", sorted(os.listdir(MODEL_DIR)) if os.path.isdir(MODEL_DIR) else "folder not found")
+        return
+    try:
+        import tensorflow  # noqa: F401
+    except Exception as e:
+        st.error(f"Import problem: {type(e).__name__}: {e}")
+        st.info("Check that requirements.txt installs tensorflow.")
+        return
+    st.markdown(
+        '<div class="steps">'
+        + info_card("☀️", "Good light", "Use daylight, avoid harsh shadows.")
+        + info_card("🎯", "One subject", "Show a single leaf or fruit.")
+        + info_card("⬜", "Plain background", "A simple backdrop gives better results.")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    tab_upload, tab_camera = st.tabs(["📁 Upload photo", "📷 Use camera"])
+    with tab_upload:
+        uploaded = st.file_uploader("Upload a leaf or fruit photo", type=["jpg", "jpeg", "png"])
+        if uploaded:
+            show_result(Image.open(uploaded))
+    with tab_camera:
+        shot = st.camera_input("Take a photo")
+        if shot:
+            show_result(Image.open(shot))
+
+
+# ---------------- Page 3: Crop Library ----------------
+def condition_html(key):
+    name = key.split("___", 1)[1].replace("_", " ")
+    healthy = name.lower() == "healthy"
+    info = DISEASE_INFO[key]
     return (
-        '<div class="sec">What can I analyse?<small>Two separate checks, tap a crop to see its conditions</small></div>'
-        '<div class="sup">'
-        '<div class="glass panel leafp"><h3>🍃 Leaf health</h3>'
-        '<p class="tag">Upload a close-up of a single leaf to detect diseases and pests.</p>' + leaf + "</div>"
-        '<div class="glass panel fruitp"><h3>🍎 Fruit freshness</h3>'
-        '<p class="tag">Upload a fruit photo to check if it is fresh or rotten.</p>'
-        '<div class="fgrid">' + fruit + "</div></div></div>"
+        '<details class="crop"><summary><span>' + ("✅" if healthy else "🩺") + "</span>"
+        + html.escape(name.capitalize()) + "<em>" + ("Healthy" if healthy else "Condition") + "</em></summary>"
+        '<div class="cbody"><p>' + html.escape(info["about"]) + "</p>" + tiles_html(info["treatment"]) + "</div></details>"
     )
 
 
-st.markdown(supported_html(), unsafe_allow_html=True)
+def page_library():
+    pagetitle("📚 Crop Library", "Everything the app can recognise, with care advice")
+    view = st.radio("View", ["🍃 Leaf crops", "🍎 Fruits"], horizontal=True, label_visibility="collapsed")
+    if view.startswith("🍃"):
+        crop = st.radio("Crop", list(LEAF_ICONS), horizontal=True, format_func=lambda c: LEAF_ICONS[c] + " " + c)
+        keys = [k for k in DISEASE_INFO if k.startswith(crop + "___")]
+        st.markdown(
+            '<div class="glass" style="--a:#34d399"><h3 style="margin:0">' + LEAF_ICONS[crop] + " " + crop
+            + " leaves</h3><p class=\"tag\">" + str(len(keys)) + " conditions. Tap one to read about it.</p>"
+            + "".join(condition_html(k) for k in keys) + "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        cards = "".join(
+            '<div class="glass fcard"><div class="fi">' + FRUIT_ICONS[f] + "</div><div><b>" + f.capitalize()
+            + "</b><p>" + html.escape(FRUIT_TIPS.get(f, "")) + '</p><span class="ok">Fresh</span>'
+            '<span class="no">Rotten</span></div></div>'
+            for f in FRUITS
+        )
+        st.markdown(
+            '<div class="fruitgrid">' + cards + '</div><div class="glass note">⚠️ ' + html.escape(ROTTEN_NOTE) + "</div>",
+            unsafe_allow_html=True,
+        )
 
-tab_upload, tab_camera = st.tabs(["📁 Upload photo", "📷 Use camera"])
 
-with tab_upload:
-    uploaded = st.file_uploader("Upload a leaf or fruit photo", type=["jpg", "jpeg", "png"])
-    if uploaded:
-        show_result(Image.open(uploaded))
+# ---------------- Page 4: About ----------------
+def page_about():
+    pagetitle("ℹ️ About", "How the AI works and what to keep in mind")
+    st.markdown(
+        '<div class="sec">The three-step AI pipeline</div><div class="pipe">'
+        + info_card("🧭", "Router", "Decides if the photo is a leaf, a fruit, or something else.")
+        + '<div class="arrow">➜</div>'
+        + info_card("🍃", "Crop specialist", "Names the leaf disease or pest for potato, tomato and mango.")
+        + '<div class="arrow">or</div>'
+        + info_card("🍎", "Fruit specialist", "Decides if the fruit is fresh or rotten.")
+        + '</div><div class="sec">Built with care</div><div class="steps">'
+        + info_card("🧠", "Transfer learning", "MobileNetV2 models fine-tuned on public plant and fruit photos.")
+        + info_card("🪞", "Double check", "Each photo is also mirrored and the two results are averaged.")
+        + info_card("🛑", "Says “not sure”", "Low-confidence results are never forced into a guess.")
+        + '</div><div class="sec">Please note</div><div class="glass note">'
+        + html.escape(NOTE) + " Results depend on photo quality, and the app only knows the crops and fruits listed "
+        "in the Crop Library.</div>",
+        unsafe_allow_html=True,
+    )
 
-with tab_camera:
-    shot = st.camera_input("Take a photo")
-    if shot:
-        show_result(Image.open(shot))
 
-st.caption("Learning tool, not a professional diagnosis. Confirm with a local agriculture officer.")
+# ---------------- Navigation ----------------
+home = st.Page(page_home, title="Home", icon="🏠", url_path="home", default=True)
+analyse = st.Page(page_analyse, title="Analyse", icon="🔬", url_path="analyse")
+library = st.Page(page_library, title="Crop Library", icon="📚", url_path="library")
+about = st.Page(page_about, title="About", icon="ℹ️", url_path="about")
+try:
+    pg = st.navigation([home, analyse, library, about], position="hidden")
+except TypeError:
+    pg = st.navigation([home, analyse, library, about])
+
+bar = st.columns([2.2, 1, 1, 1.4, 1])
+bar[0].markdown('<div class="brand">🌿 <span>CropCare AI</span></div>', unsafe_allow_html=True)
+for col, page, label in zip(bar[1:], [home, analyse, library, about], ["Home", "Analyse", "Crop Library", "About"]):
+    col.page_link(page, label=label)
+
+pg.run()
+st.markdown('<div class="footer">🌿 CropCare AI · Learning tool, not a professional diagnosis.</div>', unsafe_allow_html=True)

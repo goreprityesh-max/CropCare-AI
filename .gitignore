@@ -20,3 +20,5 @@ data/test/
 ~$*
 data/own_notleaf/
 .venv/
+.vscode/
+

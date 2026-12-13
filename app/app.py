@@ -94,6 +94,42 @@ header[data-testid="stHeader"] { background: transparent; }
 [data-testid="stImage"] img:hover { transform: perspective(900px) rotateY(0deg) scale(1.02); }
 [data-testid="stImageCaption"] { color: #a7f3d0 !important; }
 @media (prefers-reduced-motion: reduce) { .leaf, .stApp::before, .stApp::after { animation: none; } }
+@keyframes shimmer { to { background-position: 200% center; } }
+@keyframes bob { 50% { transform: translateY(-6px) rotate(-4deg); } }
+.hero h1 { background-size: 200% auto; animation: shimmer 6s linear infinite; }
+.sec { text-align: center; margin: 1.6rem 0 .2rem; font-weight: 800; font-size: 1.3rem; color: #eafff3 !important; }
+.sec small { display: block; font-weight: 400; font-size: .85rem; color: #a7f3d0 !important; }
+.sup { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 1rem; }
+.panel { position: relative; overflow: hidden; margin: .6rem 0; }
+.panel::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: var(--g); }
+.panel.leafp { --g: linear-gradient(90deg, #34d399, #22d3ee); --a: #34d399; }
+.panel.fruitp { --g: linear-gradient(90deg, #fb923c, #fbbf24); --a: #fbbf24; }
+.panel h3 { margin: .5rem 0 0; font-size: 1.2rem; font-weight: 800; color: var(--a) !important; padding: 0; }
+.panel .tag { font-size: .8rem; opacity: .8; margin: 0 0 .7rem; }
+.crop { margin: .5rem 0; border-radius: 16px; background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 5px 0 rgba(0,0,0,.25), 0 12px 22px rgba(0,0,0,.3);
+  transition: transform .25s; }
+.crop:hover { transform: perspective(600px) rotateX(6deg) translateY(-3px); }
+.crop summary { cursor: pointer; padding: .7rem .9rem; font-weight: 600; list-style: none; display: flex;
+  align-items: center; gap: .6rem; }
+.crop summary::-webkit-details-marker { display: none; }
+.crop summary span { font-size: 1.5rem; }
+.crop summary em { margin-left: auto; font-style: normal; font-size: .75rem; padding: .15rem .6rem;
+  border-radius: 999px; background: var(--a); color: #062a1a !important; }
+.crop[open] { background: rgba(52,211,153,.12); }
+.crop ul { margin: 0; padding: 0 .9rem .8rem; list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; }
+.crop li { font-size: .78rem; padding: .2rem .6rem; border-radius: 999px; background: rgba(255,255,255,.1); }
+.fgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .7rem; }
+.fruit { text-align: center; padding: .8rem .4rem; border-radius: 18px; background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 0 rgba(0,0,0,.25), 0 14px 24px rgba(0,0,0,.3);
+  transition: transform .25s; }
+.fruit:hover { transform: perspective(600px) rotateX(10deg) translateY(-5px); }
+.fruit .fi { font-size: 2.2rem; display: inline-block; animation: bob 3.5s ease-in-out infinite; }
+.fruit b { display: block; margin: .1rem 0 .4rem; }
+.fruit .ok, .fruit .no { display: inline-block; font-size: .7rem; padding: .1rem .5rem; border-radius: 999px; margin: 0 .1rem; }
+.fruit .ok { background: #34d399; color: #062a1a !important; }
+.fruit .no { background: #fb7185; color: #3b0610 !important; }
+@media (prefers-reduced-motion: reduce) { .fruit .fi, .hero h1 { animation: none; } }
 </style>
 """,
     unsafe_allow_html=True,
@@ -354,15 +390,42 @@ def show_result(pil_img):
 st.markdown(
     '<div class="hero"><div class="leaf">🌿</div><h1>Food &amp; Crop Health Analyser</h1>'
     '<p class="sub">Snap a leaf or fruit and get an instant health check.</p>'
-    '<div class="chips"><span class="chip">🥔 Potato</span><span class="chip">🍅 Tomato</span>'
-    '<span class="chip">🥭 Mango</span><span class="chip">🍎 Apple</span>'
-    '<span class="chip">🍌 Banana</span><span class="chip">🍊 Orange</span></div></div>'
+    '</div>'
     '<div class="steps">'
     '<div class="glass"><div class="ico">📸</div><b>1. Add a photo</b></div>'
     '<div class="glass"><div class="ico">🧠</div><b>2. AI sorts and checks it</b></div>'
     '<div class="glass"><div class="ico">✅</div><b>3. Get care tips</b></div></div>',
     unsafe_allow_html=True,
 )
+
+LEAF_ICONS = {"Potato": "🥔", "Tomato": "🍅", "Mango": "🥭"}
+FRUIT_ICONS = {"apple": "🍎", "banana": "🍌", "orange": "🍊", "tomato": "🍅"}
+
+
+def supported_html():
+    leaf = ""
+    for crop, icon in LEAF_ICONS.items():
+        conds = [k.split("___", 1)[1].replace("_", " ") for k in DISEASE_INFO if k.startswith(crop + "___")]
+        pills = "".join("<li>" + html.escape(c) + "</li>" for c in conds)
+        leaf += ('<details class="crop"><summary><span>' + icon + "</span>" + crop +
+                 "<em>" + str(len(conds)) + " conditions</em></summary><ul>" + pills + "</ul></details>")
+    fruit = "".join(
+        '<div class="fruit"><div class="fi">' + FRUIT_ICONS[f] + "</div><b>" + f.capitalize() +
+        '</b><span class="ok">Fresh</span><span class="no">Rotten</span></div>'
+        for f in FRUITS
+    )
+    return (
+        '<div class="sec">What can I analyse?<small>Two separate checks, tap a crop to see its conditions</small></div>'
+        '<div class="sup">'
+        '<div class="glass panel leafp"><h3>🍃 Leaf health</h3>'
+        '<p class="tag">Upload a close-up of a single leaf to detect diseases and pests.</p>' + leaf + "</div>"
+        '<div class="glass panel fruitp"><h3>🍎 Fruit freshness</h3>'
+        '<p class="tag">Upload a fruit photo to check if it is fresh or rotten.</p>'
+        '<div class="fgrid">' + fruit + "</div></div></div>"
+    )
+
+
+st.markdown(supported_html(), unsafe_allow_html=True)
 
 tab_upload, tab_camera = st.tabs(["📁 Upload photo", "📷 Use camera"])
 

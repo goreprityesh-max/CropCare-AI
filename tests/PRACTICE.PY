@@ -1,1 +1,1 @@
-print("pratham")
+print("AI Based Crop and Food Health Analyzer")

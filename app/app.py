@@ -1,391 +1,145 @@
-import html
-import json
+import os
 
 import numpy as np
 import streamlit as st
-import tensorflow as tf
-from PIL import Image
+from PIL import Image, ImageOps
 
-st.set_page_config(page_title="Food and Crop Health Analyser", page_icon="🌿", layout="centered")
+st.set_page_config(page_title="Food & Crop Health Analyser", page_icon="🌿", layout="centered")
 
-# ---------- Styling ----------
-st.markdown(
-    """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap');
+# ---------------------------------------------------------------
+# Paths (work locally and on Streamlit Cloud)
+# ---------------------------------------------------------------
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODEL_DIR = os.path.join(BASE_DIR, "models")
 
-:root {
-  --bg: #0e2318;
-  --bg2: #17392a;
-  --text: #e8f3dc;
-  --muted: #9fbf9a;
-  --lime: #b8f05a;
-  --sun: #ffd66b;
-  --ok: #7be0a0;
-  --bad: #ff8a6b;
-  --warn: #ffd66b;
-  --glass: rgba(255,255,255,.06);
-  --edge: rgba(255,255,255,.14);
+# Edit these names if the files in your models/ folder are named differently
+FILES = {
+    "router": ("router_model.keras", "router_labels.txt"),
+    "crop": ("crop_model.keras", "crop_labels.txt"),
+    "food": ("food_model.keras", "food_labels.txt"),
 }
 
-html, body, [class*="css"], .stApp { font-family: 'Source Sans 3', sans-serif; }
-.stApp {
-  color: var(--text);
-  background:
-    radial-gradient(900px 500px at 85% -10%, rgba(184,240,90,.18), transparent 60%),
-    radial-gradient(700px 500px at -10% 30%, rgba(255,214,107,.10), transparent 60%),
-    var(--bg);
-}
-#MainMenu, footer, header { visibility: hidden; }
-.block-container { padding-top: 1.5rem; max-width: 760px; }
+# ---------------------------------------------------------------
+# Imports that can fail: show the real error instead of a redacted one
+# ---------------------------------------------------------------
+try:
+    from tensorflow import keras
+    from knowledge import DISEASE_INFO, FRUIT_TIPS, NOTE, ROTTEN_NOTE, lookup_info, pretty
+except Exception as e:
+    st.error(f"Import problem: {type(e).__name__}: {e}")
+    st.info("Check that app/knowledge.py exists and that requirements.txt installs tensorflow.")
+    st.stop()
 
-.stApp p, .stApp li, .stApp label,
-[data-testid="stMarkdownContainer"] p, [data-testid="stCaptionContainer"] { color: var(--text); }
-[data-testid="stCaptionContainer"] { color: var(--muted) !important; }
+# ---------------------------------------------------------------
+# Check files exist
+# ---------------------------------------------------------------
+missing = [
+    f for pair in FILES.values() for f in pair if not os.path.exists(os.path.join(MODEL_DIR, f))
+]
+if missing:
+    st.error("These files are missing from the models/ folder: " + ", ".join(missing))
+    st.write("Files found in models/:", sorted(os.listdir(MODEL_DIR)) if os.path.isdir(MODEL_DIR) else "folder not found")
+    st.stop()
 
-h1, h2, h3, h4 { font-family: 'Bricolage Grotesque', sans-serif !important; color: var(--text) !important; }
-h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
-/* Hero */
-.hero { text-align: center; padding: 1.4rem 0 .6rem 0; }
-.leaf {
-  font-size: 3rem; display: inline-block;
-  filter: drop-shadow(0 6px 18px rgba(184,240,90,.45));
-  animation: sway 4s ease-in-out infinite; transform-origin: 50% 90%;
-}
-@keyframes sway { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
-@media (prefers-reduced-motion: reduce) { .leaf { animation: none; } }
-.hero h1 {
-  font-weight: 800; font-size: 2.4rem; line-height: 1.1; margin: .2rem 0 .5rem 0; padding: 0;
-  background: linear-gradient(90deg, var(--lime) 10%, var(--sun) 90%);
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-}
-.hero p { color: var(--muted); font-size: 1.1rem; margin: 0 auto; max-width: 34ch; }
-
-.steps { display: flex; gap: .6rem; margin: 1.1rem 0 1.3rem 0; }
-.step {
-  flex: 1; background: var(--glass); border: 1px solid var(--edge);
-  border-radius: 16px; padding: .7rem .5rem; text-align: center; color: var(--text); font-size: .95rem;
-}
-.step b { display: block; font-family: 'Bricolage Grotesque', sans-serif; color: var(--lime); font-size: 1.05rem; }
-
-/* Inputs */
-.stTabs [data-baseweb="tab-list"] { gap: 8px; }
-.stTabs [data-baseweb="tab"] {
-  background: var(--glass); border-radius: 999px; padding: .4rem 1.2rem;
-  border: 1px solid var(--edge); height: auto; color: var(--muted);
-}
-.stTabs [aria-selected="true"] { background: var(--lime); color: #0e2318 !important; border-color: var(--lime); font-weight: 600; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display: none; }
-[data-testid="stFileUploader"] section { background: var(--glass); border: 2px dashed var(--lime); border-radius: 18px; }
-[data-testid="stFileUploader"] section * { color: var(--text) !important; }
-[data-testid="stFileUploader"] button, [data-testid="stCameraInput"] button {
-  background: var(--lime); color: #0e2318 !important; border: 0; border-radius: 999px; font-weight: 600;
-}
-[data-testid="stCameraInput"] { border-radius: 18px; overflow: hidden; }
-[data-testid="stExpander"] { background: var(--glass); border: 1px solid var(--edge); border-radius: 16px; }
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: var(--sun) !important; }
-[data-testid="stAlert"] { background: var(--glass); border: 1px solid var(--edge); border-radius: 16px; }
-
-/* Result */
-.card {
-  background: var(--glass); border: 1px solid var(--edge);
-  border-radius: 20px; padding: 1.2rem 1.3rem; margin-bottom: .9rem;
-  backdrop-filter: blur(6px);
-}
-.status { display: flex; align-items: center; gap: 1.1rem; box-shadow: 0 0 40px -12px var(--ok); }
-.status.bad { box-shadow: 0 0 40px -12px var(--bad); }
-.status.warn { box-shadow: 0 0 40px -12px var(--warn); }
-.ring { position: relative; width: 96px; height: 96px; flex: 0 0 96px; }
-.ring svg { transform: rotate(-90deg); }
-.ring .pct {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 1.25rem; color: var(--text); line-height: 1;
-}
-.ring .pct small { font-family: 'Source Sans 3', sans-serif; font-weight: 400; font-size: .7rem; color: var(--muted); margin-top: 2px; }
-.crop { color: var(--sun); font-size: .95rem; margin: 0; }
-.name {
-  font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800;
-  font-size: 1.6rem; color: #fff; line-height: 1.15; margin: .1rem 0 .55rem 0;
-}
-.badge {
-  display: inline-block; padding: .2rem .8rem; border-radius: 999px;
-  font-weight: 600; font-size: .85rem; color: #0e2318; background: var(--ok);
-}
-.badge.bad { background: var(--bad); }
-.badge.warn { background: var(--warn); }
-
-.advice h4 { margin: 0 0 .35rem 0; font-size: 1.1rem; background: none; }
-.advice p { margin: 0; color: var(--text); line-height: 1.6; }
-.advice.about h4 { color: var(--lime) !important; }
-.advice.todo { border-left: 5px solid var(--lime); }
-.advice.todo h4 { color: var(--lime) !important; }
-.advice.expert { border-left: 5px solid var(--sun); background: rgba(255,214,107,.09); }
-.advice.expert h4 { color: var(--sun) !important; }
-
-.alt { display: flex; align-items: center; gap: .6rem; margin: .4rem 0; font-size: .92rem; }
-.alt .n { flex: 0 0 48%; color: var(--text); }
-.alt .b { flex: 1; background: rgba(255,255,255,.1); border-radius: 999px; height: 8px; overflow: hidden; }
-.alt .b > span { display: block; height: 100%; background: linear-gradient(90deg, var(--lime), var(--sun)); }
-.alt .p { width: 3.2rem; text-align: right; color: var(--muted); }
-.tips li { margin-bottom: .25rem; color: var(--text); }
-
-/* Supported list */
-.supported {
-  background: var(--glass); border: 1px solid var(--edge); border-radius: 20px;
-  padding: .9rem 1rem; margin: 1rem 0 .2rem 0;
-}
-.sup-row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .35rem 0; }
-.sup-row + .sup-row { border-top: 1px dashed var(--edge); }
-.sup-title {
-  flex: 0 0 5.2rem; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700;
-  font-size: 1rem; text-align: left;
-}
-.sup-row.crops .sup-title { color: var(--lime); }
-.sup-row.fruits .sup-title { color: var(--sun); }
-.sup-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
-.sup-chip {
-  display: inline-flex; align-items: center; gap: .35rem;
-  padding: .28rem .8rem; border-radius: 999px; font-size: .92rem; color: var(--text);
-  background: rgba(255,255,255,.06); border: 1px solid var(--edge);
-}
-.crops .sup-chip { border-color: rgba(184,240,90,.55); background: rgba(184,240,90,.10); }
-.fruits .sup-chip { border-color: rgba(255,214,107,.55); background: rgba(255,214,107,.10); }
-
-/* 3D buttons */
-[data-testid="stFileUploader"] button,
-[data-testid="stCameraInput"] button,
-.stButton > button,
-.stTabs [data-baseweb="tab"] {
-  position: relative;
-  transition: transform .09s ease, box-shadow .09s ease, filter .15s ease;
-  transform: translateY(0);
-}
-[data-testid="stFileUploader"] button,
-[data-testid="stCameraInput"] button,
-.stButton > button,
-.stTabs [aria-selected="true"] {
-  background: linear-gradient(180deg, #d9ff85 0%, #b8f05a 55%, #9dd23f 100%) !important;
-  color: #0e2318 !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  font-weight: 700;
-  box-shadow:
-    0 6px 0 #5f8a1c,
-    0 12px 18px rgba(0,0,0,.40),
-    inset 0 2px 0 rgba(255,255,255,.65),
-    inset 0 -2px 0 rgba(0,0,0,.08);
-}
-.stTabs [data-baseweb="tab"] { margin-bottom: 8px; }
-.stTabs [data-baseweb="tab"]:not([aria-selected="true"]) {
-  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.05));
-  box-shadow:
-    0 5px 0 rgba(0,0,0,.45),
-    0 10px 14px rgba(0,0,0,.30),
-    inset 0 1px 0 rgba(255,255,255,.25);
-}
-[data-testid="stFileUploader"] button:hover,
-[data-testid="stCameraInput"] button:hover,
-.stButton > button:hover,
-.stTabs [data-baseweb="tab"]:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-}
-[data-testid="stFileUploader"] button:active,
-[data-testid="stCameraInput"] button:active,
-.stButton > button:active,
-.stTabs [data-baseweb="tab"]:active {
-  transform: translateY(5px);
-  box-shadow: 0 1px 0 #5f8a1c, 0 3px 6px rgba(0,0,0,.35), inset 0 2px 4px rgba(0,0,0,.18) !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-testid="stFileUploader"] button, [data-testid="stCameraInput"] button,
-  .stButton > button, .stTabs [data-baseweb="tab"] { transition: none; }
-}
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-# ---------- Model & data ----------
+# ---------------------------------------------------------------
+# Model loading and prediction (same logic as the training notebook)
+# ---------------------------------------------------------------
 @st.cache_resource
-def load_model():
-    return tf.keras.models.load_model("models/crop_model_v2.keras")
+def load(name):
+    model_file, label_file = FILES[name]
+    model = keras.models.load_model(os.path.join(MODEL_DIR, model_file))
+    with open(os.path.join(MODEL_DIR, label_file)) as f:
+        labels = [line.strip() for line in f.read().splitlines() if line.strip()]
+    return model, labels
 
 
-@st.cache_data
-def load_labels_and_advice():
-    with open("models/labels_v2.txt") as f:
-        labels = f.read().splitlines()
-    with open("app/advice.json") as f:
-        advice = json.load(f)
-    return labels, advice
+def predict_probs(name, img):
+    model, labels = load(name)
+    x = np.array(img, dtype="float32")  # raw 0-255; the model rescales internally
+    batch = np.stack([x, x[:, ::-1, :]])  # original + mirrored image
+    p = model(batch, training=False).numpy().mean(axis=0)
+    return p, labels
 
 
-model = load_model()
-labels, advice = load_labels_and_advice()
+def decide(p, labels, min_conf, min_margin):
+    order = np.argsort(p)[::-1]
+    conf = float(p[order[0]])
+    margin = float(p[order[0]] - p[order[1]])
+    return labels[order[0]], conf, (conf >= min_conf and margin >= min_margin)
 
 
-def pretty(label):
-    parts = label.split("___")
-    crop = parts[0].replace("_", " ")
-    cond = parts[1].replace("_", " ") if len(parts) > 1 else ""
-    return crop, cond
+def predict_label(img):
+    """Returns (label, confidence, stage). label can be 'other' or 'unsure'."""
+    p, labels = predict_probs("router", img)
+    kind, conf, ok = decide(p, labels, 0.70, 0.30)
+    if not ok:
+        return "unsure", conf, "router"
+    if kind == "other":
+        return "other", conf, "router"
+    stage = "crop" if kind == "leaf" else "food"
+    p2, labels2 = predict_probs(stage, img)
+    lab, conf2, ok2 = decide(p2, labels2, 0.80, 0.25)
+    if not ok2:
+        return "unsure", conf2, stage
+    if lab.startswith("other"):
+        return "other", conf2, stage
+    return lab, conf2, stage
 
 
-def esc(text):
-    return html.escape(str(text))
+def show_result(pil_img):
+    img = ImageOps.exif_transpose(pil_img).convert("RGB")
+    st.image(img, caption="Your photo", use_container_width=True)
+    img224 = img.resize((224, 224), Image.BILINEAR)
+
+    with st.spinner("Analysing..."):
+        try:
+            label, conf, stage = predict_label(img224)
+        except Exception as e:
+            st.error(f"Prediction failed: {type(e).__name__}: {e}")
+            return
+
+    if label == "unsure":
+        st.warning("Not sure. Retake the photo: one leaf or fruit, good light, plain background.")
+    elif label == "other":
+        st.info(
+            "Not a supported leaf or fruit. Supported crops: Potato, Tomato, Mango. "
+            "Fruits: Apple, Banana, Orange, Tomato."
+        )
+    else:
+        st.success(f"Result: {pretty(label)} ({conf * 100:.0f}% confident)")
+        if stage == "crop":
+            info = DISEASE_INFO.get(label) or lookup_info(label)
+            if info:
+                st.markdown("**About:** " + info["about"])
+                st.markdown("**Basic care / treatment:**")
+                for step in info["treatment"]:
+                    st.markdown("- " + step)
+                st.caption(NOTE)
+        else:
+            state, fruit = label.split("_", 1)
+            st.markdown("**Tip:** " + FRUIT_TIPS.get(fruit, ""))
+            if state == "rotten":
+                st.warning(ROTTEN_NOTE)
 
 
-def ring(pct, color):
-    r = 42
-    circ = 2 * 3.14159 * r
-    dash = circ * pct / 100
-    return (
-        f'<div class="ring"><svg width="96" height="96" viewBox="0 0 96 96">'
-        f'<circle cx="48" cy="48" r="{r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="9"/>'
-        f'<circle cx="48" cy="48" r="{r}" fill="none" stroke="{color}" stroke-width="9" '
-        f'stroke-linecap="round" stroke-dasharray="{dash:.1f} {circ:.1f}"/></svg>'
-        f'<div class="pct">{pct:.0f}%<small>sure</small></div></div>'
-    )
-
-
-# ---------- Header ----------
-st.markdown(
-    """
-<div class="hero">
-  <div class="leaf">🌿</div>
-  <h1>Food and Crop Health Analyser</h1>
-  <p>Snap a leaf or fruit and know what to do next.</p>
-</div>
-<div class="supported">
-  <div class="sup-row crops">
-    <div class="sup-title">🌱 Crops</div>
-    <div class="sup-chips">
-      <span class="sup-chip">🥔 Potato</span><span class="sup-chip">🍅 Tomato</span><span class="sup-chip">🥭 Mango</span>
-    </div>
-  </div>
-  <div class="sup-row fruits">
-    <div class="sup-title">🧺 Fruits</div>
-    <div class="sup-chips">
-      <span class="sup-chip">🍎 Apple</span><span class="sup-chip">🍌 Banana</span><span class="sup-chip">🍊 Orange</span><span class="sup-chip">🍅 Tomato</span>
-    </div>
-  </div>
-</div>
-<div class="steps">
-  <div class="step"><b>1. Snap</b>Photo of a leaf or fruit</div>
-  <div class="step"><b>2. Scan</b>AI checks it</div>
-  <div class="step"><b>3. Act</b>Get clear advice</div>
-</div>
-""",
-    unsafe_allow_html=True,
+# ---------------------------------------------------------------
+# UI
+# ---------------------------------------------------------------
+st.title("🌿 Food & Crop Health Analyser")
+st.caption(
+    "Leaves: Potato, Tomato, Mango. Fruits (fresh or rotten): Apple, Banana, Orange, Tomato. "
+    "Learning tool, not a professional diagnosis."
 )
 
-with st.expander("Tips for a good photo"):
-    st.markdown(
-        """
-<ul class="tips">
-<li>Use daylight and avoid harsh shadows.</li>
-<li>Fill the frame with a single leaf or fruit.</li>
-<li>Keep it steady, flat if it's a leaf, and in focus.</li>
-<li>Include the spots or damage you're worried about.</li>
-</ul>
-""",
-        unsafe_allow_html=True,
-    )
+tab_upload, tab_camera = st.tabs(["📁 Upload photo", "📷 Use camera"])
 
-# ---------- Input ----------
-tab_cam, tab_up = st.tabs(["📷 Take a photo", "🖼️ Upload a photo"])
-with tab_cam:
-    cam_file = st.camera_input("Take a photo of a leaf or fruit", label_visibility="collapsed")
-with tab_up:
-    up_file = st.file_uploader("Upload a photo", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+with tab_upload:
+    uploaded = st.file_uploader("Upload a leaf or fruit photo", type=["jpg", "jpeg", "png"])
+    if uploaded:
+        show_result(Image.open(uploaded))
 
-file = cam_file or up_file
-
-# ---------- Analysis ----------
-if file is None:
-    st.info("Take or upload a photo of a supported crop leaf or fruit to begin.")
-else:
-    img = Image.open(file).convert("RGB").resize((224, 224))
-
-    with st.spinner("Analysing photo..."):
-        probs = model.predict(np.expand_dims(np.array(img), 0), verbose=0)[0]
-
-    i = int(np.argmax(probs))
-    conf = float(probs[i])
-    pct = conf * 100
-
-    st.markdown("### Result")
-    col_img, col_res = st.columns([1, 1.5], gap="medium")
-
-    with col_img:
-        st.image(img, use_container_width=True, caption="Your photo")
-
-    with col_res:
-        if conf < 0.60:
-            st.markdown(
-                f"""
-<div class="card status warn">
-  {ring(pct, "#ffd66b")}
-  <div>
-    <p class="crop">Result unclear</p>
-    <div class="name">Not sure yet</div>
-    <span class="badge warn">Retake photo</span>
-  </div>
-</div>
-<div class="card advice"><p>Take the photo in good light, close to one leaf or fruit, and keep it in focus.</p></div>
-""",
-                unsafe_allow_html=True,
-            )
-        else:
-            crop, cond = pretty(labels[i])
-            healthy = "healthy" in labels[i].lower()
-            cls = "" if healthy else "bad"
-            badge = "Healthy" if healthy else "Disease detected"
-            color = "#7be0a0" if healthy else "#ff8a6b"
-            st.markdown(
-                f"""
-<div class="card status {cls}">
-  {ring(pct, color)}
-  <div>
-    <p class="crop">{esc(crop)}</p>
-    <div class="name">{esc(cond)}</div>
-    <span class="badge {cls}">{badge}</span>
-  </div>
-</div>
-""",
-                unsafe_allow_html=True,
-            )
-
-    if conf >= 0.60:
-        a = advice.get(labels[i], {})
-        if a.get("about"):
-            st.markdown(
-                f'<div class="card advice about"><h4>About this</h4><p>{esc(a["about"])}</p></div>',
-                unsafe_allow_html=True,
-            )
-        if a.get("do"):
-            st.markdown(
-                f'<div class="card advice todo"><h4>What to do</h4><p>{esc(a["do"])}</p></div>',
-                unsafe_allow_html=True,
-            )
-        if a.get("see_expert"):
-            st.markdown(
-                f'<div class="card advice expert"><h4>See an expert</h4><p>{esc(a["see_expert"])}</p></div>',
-                unsafe_allow_html=True,
-            )
-
-    with st.expander("Other possibilities"):
-        rows = ""
-        for k in np.argsort(probs)[::-1][:3]:
-            c, d = pretty(labels[int(k)])
-            p = float(probs[int(k)]) * 100
-            rows += (
-                f'<div class="alt"><div class="n">{esc(c)} - {esc(d)}</div>'
-                f'<div class="b"><span style="width:{p:.1f}%"></span></div>'
-                f'<div class="p">{p:.1f}%</div></div>'
-            )
-        st.markdown(rows, unsafe_allow_html=True)
-
-st.caption("This tool gives guidance only. For serious outbreaks, check with a local agriculture expert.")
+with tab_camera:
+    shot = st.camera_input("Take a photo")
+    if shot:
+        show_result(Image.open(shot))

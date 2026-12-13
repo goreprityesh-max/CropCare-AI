@@ -1,3 +1,4 @@
+import html
 import os
 import re
 
@@ -6,6 +7,97 @@ import streamlit as st
 from PIL import Image, ImageOps
 
 st.set_page_config(page_title="Food & Crop Health Analyser", page_icon="🌿", layout="centered")
+
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap');
+html, body, .stApp, .stApp * { font-family: 'Poppins', sans-serif; }
+.stApp {
+  background:
+    radial-gradient(900px 500px at 8% -10%, #1f7a4d 0%, transparent 60%),
+    radial-gradient(800px 500px at 100% 0%, #0e5f73 0%, transparent 55%),
+    linear-gradient(160deg, #06140e, #0b2a1d 55%, #07161c);
+  color: #eafff3;
+}
+.stApp p, .stApp label, .stApp li, .stApp span { color: #eafff3; }
+header[data-testid="stHeader"] { background: transparent; }
+.block-container { max-width: 860px; padding-top: 2rem; position: relative; z-index: 1; }
+.stApp::before, .stApp::after {
+  content: ""; position: fixed; border-radius: 50%; filter: blur(70px); opacity: .32;
+  pointer-events: none; z-index: 0; animation: drift 16s ease-in-out infinite alternate;
+}
+.stApp::before { width: 380px; height: 380px; background: #34d399; top: 8%; left: -90px; }
+.stApp::after { width: 420px; height: 420px; background: #22d3ee; bottom: 4%; right: -110px; animation-delay: -8s; }
+@keyframes drift { to { transform: translate(60px, -40px) scale(1.15); } }
+@keyframes spin3d { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+
+.hero { text-align: center; perspective: 900px; margin-bottom: 1.4rem; }
+.leaf { font-size: 3.2rem; display: inline-block; animation: spin3d 7s linear infinite;
+        filter: drop-shadow(0 12px 12px rgba(0,0,0,.5)); }
+.hero h1 { font-weight: 800; font-size: 2.5rem; margin: .2rem 0 0; padding: 0;
+  background: linear-gradient(90deg, #a7f3d0, #67e8f9, #bef264);
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  filter: drop-shadow(0 5px 0 rgba(0,0,0,.4)) drop-shadow(0 16px 18px rgba(0,0,0,.45));
+  transform: perspective(700px) rotateX(14deg); }
+.hero .sub { color: #a7f3d0 !important; margin: .4rem 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin-top: .9rem; }
+.chip { padding: .35rem .85rem; border-radius: 999px; font-size: .85rem;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18);
+  box-shadow: 0 4px 0 rgba(0,0,0,.25), 0 10px 20px rgba(0,0,0,.25); transition: transform .25s; }
+.chip:hover { transform: perspective(400px) translateY(-5px) rotateX(14deg); }
+
+.glass { background: linear-gradient(145deg, rgba(255,255,255,.13), rgba(255,255,255,.04));
+  border: 1px solid rgba(255,255,255,.18); border-radius: 22px; padding: 1.2rem 1.4rem;
+  backdrop-filter: blur(14px); margin: .8rem 0;
+  box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 4px 0 rgba(0,0,0,.22), 0 22px 44px rgba(0,0,0,.45);
+  transform: perspective(900px) rotateX(2deg); transition: transform .35s, box-shadow .35s; }
+.glass:hover { transform: perspective(900px) rotateX(0deg) translateY(-6px);
+  box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 6px 0 rgba(0,0,0,.2), 0 32px 60px rgba(0,0,0,.55); }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; }
+.steps .glass { text-align: center; padding: .9rem; margin: .4rem 0; }
+.steps .ico { font-size: 1.8rem; }
+
+.res { --c: #34d399; }
+.res.bad { --c: #fb7185; }
+.res.warn { --c: #fbbf24; }
+.resrow { display: flex; align-items: center; gap: 1.2rem; }
+.ring { width: 100px; height: 100px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(255,255,255,.15) 0);
+  box-shadow: 0 12px 26px rgba(0,0,0,.5); }
+.ring span { width: 76px; height: 76px; border-radius: 50%; background: #0b1f17; display: grid;
+  place-items: center; font-weight: 800; font-size: 1.2rem; box-shadow: inset 0 5px 12px rgba(0,0,0,.65); }
+.badge { display: inline-block; padding: .2rem .75rem; border-radius: 999px; font-size: .75rem;
+  font-weight: 600; background: var(--c); color: #062a1a !important; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.res h2 { margin: .35rem 0 0; font-size: 1.5rem; font-weight: 800; padding: 0; }
+.res h4 { margin: 1rem 0 .2rem; color: #a7f3d0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: .8rem; margin-top: .6rem; }
+.tile { display: flex; gap: .65rem; padding: .85rem; border-radius: 16px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 6px 0 rgba(0,0,0,.25), 0 14px 24px rgba(0,0,0,.3); transition: transform .25s; }
+.tile:hover { transform: perspective(600px) rotateX(9deg) translateY(-5px); }
+.tile b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(135deg, #34d399, #22d3ee); color: #04281a !important; font-size: .8rem; }
+.note { opacity: .75; font-size: .8rem; margin-top: .9rem; }
+
+[data-testid="stFileUploaderDropzone"] { background: rgba(255,255,255,.07);
+  border: 2px dashed rgba(167,243,208,.55); border-radius: 22px; box-shadow: 0 16px 34px rgba(0,0,0,.35); }
+[data-testid="stFileUploaderDropzone"] * { color: #eafff3 !important; }
+[data-testid="stFileUploaderDropzone"] button { background: linear-gradient(135deg, #10b981, #06b6d4);
+  border: 0; border-radius: 12px; font-weight: 600; color: #022 !important;
+  box-shadow: 0 5px 0 #065f46, 0 12px 20px rgba(0,0,0,.35); }
+.stTabs [data-baseweb="tab-list"] { gap: .5rem; }
+.stTabs [data-baseweb="tab"] { border-radius: 14px 14px 0 0; background: rgba(255,255,255,.06); padding: .6rem 1.1rem; }
+.stTabs [aria-selected="true"] { background: rgba(52,211,153,.25) !important; }
+[data-testid="stImage"] img { border-radius: 22px; transform: perspective(900px) rotateY(-4deg);
+  box-shadow: 0 26px 50px rgba(0,0,0,.55), 0 0 0 4px rgba(255,255,255,.1); transition: transform .4s; }
+[data-testid="stImage"] img:hover { transform: perspective(900px) rotateY(0deg) scale(1.02); }
+[data-testid="stImageCaption"] { color: #a7f3d0 !important; }
+@media (prefers-reduced-motion: reduce) { .leaf, .stApp::before, .stApp::after { animation: none; } }
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 # ---------------------------------------------------------------
 # Paths (work locally and on Streamlit Cloud)
@@ -205,6 +297,17 @@ def predict_label(img):
     return lab, conf2, stage
 
 
+def result_card(title, badge, conf, tone="", extra=""):
+    pct = int(round(conf * 100))
+    st.markdown(
+        '<div class="glass res ' + tone + '"><div class="resrow">'
+        '<div class="ring" style="--p:' + str(pct) + '"><span>' + str(pct) + '%</span></div>'
+        '<div><div class="badge">' + html.escape(badge) + '</div><h2>' + html.escape(title) + '</h2></div>'
+        '</div>' + extra + '</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def show_result(pil_img):
     img = ImageOps.exif_transpose(pil_img).convert("RGB")
     st.image(img, caption="Your photo", use_container_width=True)
@@ -218,36 +321,47 @@ def show_result(pil_img):
             return
 
     if label == "unsure":
-        st.warning("Not sure. Retake the photo: one leaf or fruit, good light, plain background.")
+        result_card("Not sure", "Try again", conf, "warn",
+                    "<p>Retake the photo: one leaf or fruit, good light, plain background.</p>")
     elif label == "other":
-        st.info(
-            "Not a supported leaf or fruit. Supported crops: Potato, Tomato, Mango. "
-            "Fruits: Apple, Banana, Orange, Tomato."
-        )
+        result_card("Not a supported leaf or fruit", "Out of scope", conf, "warn",
+                    "<p>Supported crops: Potato, Tomato, Mango. Fruits: Apple, Banana, Orange, Tomato.</p>")
+    elif stage == "crop":
+        healthy = label.lower().endswith("healthy")
+        info = DISEASE_INFO.get(label) or lookup_info(label)
+        extra = ""
+        if info:
+            tiles = "".join(
+                '<div class="tile"><b>' + str(i) + '</b><span>' + html.escape(s) + '</span></div>'
+                for i, s in enumerate(info["treatment"], 1)
+            )
+            extra = ("<p>" + html.escape(info["about"]) + "</p><h4>Basic care / treatment</h4>"
+                     '<div class="tiles">' + tiles + '</div><div class="note">' + html.escape(NOTE) + "</div>")
+        result_card(pretty(label), "Healthy" if healthy else "Issue detected", conf,
+                    "" if healthy else "bad", extra)
     else:
-        st.success(f"Result: {pretty(label)} ({conf * 100:.0f}% confident)")
-        if stage == "crop":
-            info = DISEASE_INFO.get(label) or lookup_info(label)
-            if info:
-                st.markdown("**About:** " + info["about"])
-                st.markdown("**Basic care / treatment:**")
-                for step in info["treatment"]:
-                    st.markdown("- " + step)
-                st.caption(NOTE)
-        else:
-            state, fruit = label.split("_", 1)
-            st.markdown("**Tip:** " + FRUIT_TIPS.get(fruit, ""))
-            if state == "rotten":
-                st.warning(ROTTEN_NOTE)
+        state, fruit = label.split("_", 1)
+        extra = "<p>💡 " + html.escape(FRUIT_TIPS.get(fruit, "")) + "</p>"
+        if state == "rotten":
+            extra += '<div class="note">⚠️ ' + html.escape(ROTTEN_NOTE) + "</div>"
+        result_card(pretty(label), "Fresh" if state == "fresh" else "Rotten", conf,
+                    "" if state == "fresh" else "bad", extra)
 
 
 # ---------------------------------------------------------------
 # UI
 # ---------------------------------------------------------------
-st.title("🌿 Food & Crop Health Analyser")
-st.caption(
-    "Leaves: Potato, Tomato, Mango. Fruits (fresh or rotten): Apple, Banana, Orange, Tomato. "
-    "Learning tool, not a professional diagnosis."
+st.markdown(
+    '<div class="hero"><div class="leaf">🌿</div><h1>Food &amp; Crop Health Analyser</h1>'
+    '<p class="sub">Snap a leaf or fruit and get an instant health check.</p>'
+    '<div class="chips"><span class="chip">🥔 Potato</span><span class="chip">🍅 Tomato</span>'
+    '<span class="chip">🥭 Mango</span><span class="chip">🍎 Apple</span>'
+    '<span class="chip">🍌 Banana</span><span class="chip">🍊 Orange</span></div></div>'
+    '<div class="steps">'
+    '<div class="glass"><div class="ico">📸</div><b>1. Add a photo</b></div>'
+    '<div class="glass"><div class="ico">🧠</div><b>2. AI sorts and checks it</b></div>'
+    '<div class="glass"><div class="ico">✅</div><b>3. Get care tips</b></div></div>',
+    unsafe_allow_html=True,
 )
 
 tab_upload, tab_camera = st.tabs(["📁 Upload photo", "📷 Use camera"])
@@ -261,3 +375,5 @@ with tab_camera:
     shot = st.camera_input("Take a photo")
     if shot:
         show_result(Image.open(shot))
+
+st.caption("Learning tool, not a professional diagnosis. Confirm with a local agriculture officer.")

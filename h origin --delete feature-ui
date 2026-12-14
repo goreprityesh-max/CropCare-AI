@@ -1,0 +1,43 @@
+[33mf4ffd31[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Refactor app for Crop Health Analyser
+[33mf2ca836[m Enhance UI and update model loading logic
+[33m78db25d[m Refactor app.py for improved structure and clarity
+[33m712e605[m Revamp UI and improve crop health analysis
+[33mb3300aa[m Revamp UI and improve crop health analysis
+[33m0462fd4[m Refactor app interface and model loading
+[33md189ea7[m Update App UI
+[33mea9be84[m[33m ([m[1;31morigin/backup-friend-latest[m[33m)[m Refactor app layout and improve error handling
+[33m2e6c82f[m Enhance styling and add crop icons in app.py
+[33mc7996c9[m Implement custom CSS styles for UI improvements
+[33mc5e19a7[m Add disease info and tips for Mango
+[33m073555b[m Refactor app.py to enhance functionality and imports
+[33me42fee0[m Update disease info and add mango support
+[33m86e8778[m Refactor app.py for better structure and error handling
+[33m7eaef33[m Load crop model in load_model function
+[33m6e5a001[m Add caching for model loading function
+[33m26eeeaf[m Remove load_model function and its cache
+[33m885ce8c[m Add router, crop and food models with new app
+[33m0a801ca[m Add .vscode to .gitignore
+[33m1679e12[m Update .gitignore to include .venv directory
+[33m71ea0be[m Add own_notleaf and venv to .gitignore
+[33m937bdb3[m attractive app(hardik)
+[33m783ad85[m Add 14-class model with Not_a_leaf and update app
+[33mcbb84fd[m Restore crop_model.keras
+[33m717c71a[m Merge origin/main, keep model and labels
+[33m4c37c66[m Restore model file and local updates
+[33mfac4e88[m add lable.txt
+[33m712bd3a[m Delete models/labels.txt
+[33m8b7fa21[m Delete models/crop_model.keras
+[33m4744039[m Crop and Leaf Model Updated
+[33ma6bbe3e[m Update app title and improve user interface
+[33m6d834c0[m Refactor app.py for improved styling and functionality
+[33mf5bc764[m Enhance styling and input handling in app.py
+[33mc90f7b5[m Pratham
+[33ma5967c1[m EDI GitHub Knowledge
+[33mc2f13d7[m Added Dev Container Folder
+[33m1735e31[m Add Streamlit app and advice database
+[33m7a8c8a6[m Add trained crop model, labels and confusion matrix
+[33m18054d5[m Add data scripts and dataset notes
+[33md1a6dad[m Set up Python environment and requirements
+[33md6532b6[m Add advice.json starter file
+[33m118c293[m setup
+[33mb6e20d1[m Initial commit

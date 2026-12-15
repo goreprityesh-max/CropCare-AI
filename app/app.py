@@ -267,6 +267,20 @@ def is_healthy(label):
     return good and not bad
 
 
+def produce_advice(healthy, name):
+    if healthy:
+        return {
+            "about": f"This {name} looks fresh in the photo. No clear signs of rot or mould were found.",
+            "do": "It should be fine to eat. Wash it well under running water first, and store it in a cool place or the fridge to keep it fresh longer.",
+            "see_expert": "A photo cannot show everything. If it smells sour, or feels slimy or mushy inside, do not eat it.",
+        }
+    return {
+        "about": f"This {name} shows signs of spoilage such as rot, mould or decay.",
+        "do": "Do not eat it. Mould can spread through soft fruit, so cutting off the bad part is not safe. Throw it away and wash your hands and any surface it touched.",
+        "see_expert": "If you already ate some and feel sick (vomiting, stomach pain or fever), see a doctor.",
+    }
+
+
 def esc(text):
     return html.escape(str(text))
 
@@ -430,7 +444,10 @@ else:
                 crop, cond = pretty(active_labels[i], group)
                 healthy = is_healthy(active_labels[i])
                 cls = "" if healthy else "bad"
-                badge = "Healthy" if healthy else "Disease detected"
+                if group == "Produce":
+                    badge = "Fresh" if healthy else "Spoiled"
+                else:
+                    badge = "Healthy" if healthy else "Disease detected"
                 color = "#7be0a0" if healthy else "#ff8a6b"
                 st.markdown(
                     f"""
@@ -448,6 +465,11 @@ else:
 
         if conf >= 0.60:
             a = advice.get(active_labels[i], {})
+            if not a and group == "Produce":
+                a = produce_advice(
+                    is_healthy(active_labels[i]),
+                    pretty(active_labels[i], group)[1],
+                )
             if a.get("about"):
                 st.markdown(
                     f'<div class="card advice about"><h4>About this</h4><p>{esc(a["about"])}</p></div>',

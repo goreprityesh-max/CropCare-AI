@@ -207,6 +207,21 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
     unsafe_allow_html=True,
 )
 
+# ---------- Mode ----------
+# NEW = router -> leaf (crop model) / produce (food model) / other (rejected)
+# CLASSIC = the old single model (crop_model_v2.keras)
+CLASSIC = "Classic model"
+NEW = "New model (leaf / produce)"
+mode = NEW  # change to CLASSIC to go back to the old model
+
+# Pixel scaling for the NEW models: "raw" (0-255), "zero_one" (0-1) or "minus_one_one" (-1 to 1)
+# If the new models give confident but wrong answers, try the other two values.
+NEW_SCALING = "raw"
+
+# Shows the router's probabilities on the page. Set to False once everything works.
+DEBUG = False
+
+
 # ---------- Model & data ----------
 @st.cache_resource
 def load_model():
@@ -222,15 +237,34 @@ def load_labels_and_advice():
     return labels, advice
 
 
-model = load_model()
+@st.cache_resource
+def load_v3():
+    out = {}
+    for n in ["router", "crop", "food"]:
+        m = tf.keras.models.load_model(f"models/v3/{n}_model.keras")
+        with open(f"models/v3/{n}_labels.txt") as f:
+            lab = [x.strip() for x in f.read().splitlines() if x.strip()]
+        out[n] = (m, lab)
+    return out
+
+
 labels, advice = load_labels_and_advice()
+model = load_model() if mode == CLASSIC else None
 
 
-def pretty(label):
-    parts = label.split("___")
-    crop = parts[0].replace("_", " ")
-    cond = parts[1].replace("_", " ") if len(parts) > 1 else ""
-    return crop, cond
+def pretty(label, default_crop=""):
+    if "___" in label:
+        crop, cond = label.split("___", 1)
+    else:
+        crop, cond = default_crop, label
+    return crop.replace("_", " "), cond.replace("_", " ")
+
+
+def is_healthy(label):
+    low = label.lower()
+    good = any(w in low for w in ("healthy", "fresh"))
+    bad = any(w in low for w in ("unhealthy", "rotten", "stale", "disease"))
+    return good and not bad
 
 
 def esc(text):
@@ -308,24 +342,78 @@ if file is None:
     st.info("Take or upload a photo of a supported crop leaf or fruit to begin.")
 else:
     img = Image.open(file).convert("RGB").resize((224, 224))
+    x = np.expand_dims(np.array(img), 0)
+
+    active_labels = labels
+    group = ""
+    rejected = False
+    probs = None
 
     with st.spinner("Analysing photo..."):
-        probs = model.predict(np.expand_dims(np.array(img), 0), verbose=0)[0]
+        if mode == CLASSIC:
+            probs = model.predict(x, verbose=0)[0]
+        else:
+            xf = x.astype("float32")
+            if NEW_SCALING == "zero_one":
+                xf = xf / 255.0
+            elif NEW_SCALING == "minus_one_one":
+                xf = xf / 127.5 - 1.0
 
-    i = int(np.argmax(probs))
-    conf = float(probs[i])
-    pct = conf * 100
+            v3 = load_v3()
+            r_model, r_labels = v3["router"]
+            rp = r_model.predict(xf, verbose=0)[0]
+            route = r_labels[int(np.argmax(rp))].strip().lower()
+            if DEBUG:
+                st.write("Router:", {l: round(float(v), 3) for l, v in zip(r_labels, rp)})
+
+            if route == "leaf":
+                m, active_labels = v3["crop"]
+                group = "Leaf"
+            elif route == "produce":
+                m, active_labels = v3["food"]
+                group = "Produce"
+            else:
+                rejected = True
+
+            if not rejected:
+                probs = m.predict(xf, verbose=0)[0]
+                top = active_labels[int(np.argmax(probs))].lower().replace("_", " ")
+                if route == "leaf" and "not" in top and "leaf" in top:
+                    # Crop model says it is not a leaf, so give the food model a try
+                    m, active_labels = v3["food"]
+                    group = "Produce"
+                    probs = m.predict(xf, verbose=0)[0]
 
     st.markdown("### Result")
     col_img, col_res = st.columns([1, 1.5], gap="medium")
 
     with col_img:
-        st.image(img, use_container_width=True, caption="Your photo")
+        st.image(img, width="stretch", caption="Your photo")
 
-    with col_res:
-        if conf < 0.60:
+    if rejected:
+        with col_res:
             st.markdown(
-                f"""
+                """
+<div class="card status warn">
+  <div>
+    <p class="crop">Not recognised</p>
+    <div class="name">Not a leaf or fruit</div>
+    <span class="badge warn">Try another photo</span>
+  </div>
+</div>
+<div class="card advice"><p>Take a close, well-lit photo of a single leaf or fruit.</p></div>
+""",
+                unsafe_allow_html=True,
+            )
+    else:
+        i = int(np.argmax(probs))
+        conf = float(probs[i])
+        pct = conf * 100
+
+        with col_res:
+            if conf < 0.60:
+                st.markdown(
+                    f"""
 <div class="card status warn">
   {ring(pct, "#ffd66b")}
   <div>
@@ -336,16 +424,16 @@ else:
 </div>
 <div class="card advice"><p>Take the photo in good light, close to one leaf or fruit, and keep it in focus.</p></div>
 """,
-                unsafe_allow_html=True,
-            )
-        else:
-            crop, cond = pretty(labels[i])
-            healthy = "healthy" in labels[i].lower()
-            cls = "" if healthy else "bad"
-            badge = "Healthy" if healthy else "Disease detected"
-            color = "#7be0a0" if healthy else "#ff8a6b"
-            st.markdown(
-                f"""
+                    unsafe_allow_html=True,
+                )
+            else:
+                crop, cond = pretty(active_labels[i], group)
+                healthy = is_healthy(active_labels[i])
+                cls = "" if healthy else "bad"
+                badge = "Healthy" if healthy else "Disease detected"
+                color = "#7be0a0" if healthy else "#ff8a6b"
+                st.markdown(
+                    f"""
 <div class="card status {cls}">
   {ring(pct, color)}
   <div>
@@ -355,37 +443,37 @@ else:
   </div>
 </div>
 """,
-                unsafe_allow_html=True,
-            )
+                    unsafe_allow_html=True,
+                )
 
-    if conf >= 0.60:
-        a = advice.get(labels[i], {})
-        if a.get("about"):
-            st.markdown(
-                f'<div class="card advice about"><h4>About this</h4><p>{esc(a["about"])}</p></div>',
-                unsafe_allow_html=True,
-            )
-        if a.get("do"):
-            st.markdown(
-                f'<div class="card advice todo"><h4>What to do</h4><p>{esc(a["do"])}</p></div>',
-                unsafe_allow_html=True,
-            )
-        if a.get("see_expert"):
-            st.markdown(
-                f'<div class="card advice expert"><h4>See an expert</h4><p>{esc(a["see_expert"])}</p></div>',
-                unsafe_allow_html=True,
-            )
+        if conf >= 0.60:
+            a = advice.get(active_labels[i], {})
+            if a.get("about"):
+                st.markdown(
+                    f'<div class="card advice about"><h4>About this</h4><p>{esc(a["about"])}</p></div>',
+                    unsafe_allow_html=True,
+                )
+            if a.get("do"):
+                st.markdown(
+                    f'<div class="card advice todo"><h4>What to do</h4><p>{esc(a["do"])}</p></div>',
+                    unsafe_allow_html=True,
+                )
+            if a.get("see_expert"):
+                st.markdown(
+                    f'<div class="card advice expert"><h4>See an expert</h4><p>{esc(a["see_expert"])}</p></div>',
+                    unsafe_allow_html=True,
+                )
 
-    with st.expander("Other possibilities"):
-        rows = ""
-        for k in np.argsort(probs)[::-1][:3]:
-            c, d = pretty(labels[int(k)])
-            p = float(probs[int(k)]) * 100
-            rows += (
-                f'<div class="alt"><div class="n">{esc(c)} - {esc(d)}</div>'
-                f'<div class="b"><span style="width:{p:.1f}%"></span></div>'
-                f'<div class="p">{p:.1f}%</div></div>'
-            )
-        st.markdown(rows, unsafe_allow_html=True)
+        with st.expander("Other possibilities"):
+            rows = ""
+            for k in np.argsort(probs)[::-1][:3]:
+                c, d = pretty(active_labels[int(k)], group)
+                p = float(probs[int(k)]) * 100
+                rows += (
+                    f'<div class="alt"><div class="n">{esc(c)} - {esc(d)}</div>'
+                    f'<div class="b"><span style="width:{p:.1f}%"></span></div>'
+                    f'<div class="p">{p:.1f}%</div></div>'
+                )
+            st.markdown(rows, unsafe_allow_html=True)
 
 st.caption("This tool gives guidance only. For serious outbreaks, check with a local agriculture expert.")

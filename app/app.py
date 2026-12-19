@@ -13,13 +13,57 @@ import streamlit as st
 import tensorflow as tf
 from PIL import Image
 
+from translations import PRODUCE_ADVICE, UI
+
 st.set_page_config(page_title="Food and Crop Health Analyser", page_icon="🌿", layout="centered")
+
+LANGUAGE_OPTIONS = {"English": "en", "हिन्दी": "hi", "मराठी": "mr"}
+st.session_state.setdefault("lang", "English")
+language = LANGUAGE_OPTIONS.get(st.session_state.get("lang"), "en")
+
+
+def t(key):
+    text = UI.get(language, {}).get(key)
+    if isinstance(text, str) and text.strip():
+        return text
+    fallback = UI.get("en", {}).get(key)
+    return fallback if isinstance(fallback, str) and fallback.strip() else str(key)
+
+
+language_columns = st.columns([4, 1])
+with language_columns[1]:
+    st.selectbox(
+        t("language"),
+        list(LANGUAGE_OPTIONS),
+        key="lang",
+        label_visibility="collapsed",
+    )
+language = LANGUAGE_OPTIONS.get(st.session_state.get("lang"), "en")
+
+
+@st.cache_data
+def load_label_names():
+    with open("app/label_names.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+label_names = load_label_names()
+
+
+def translated_model_label(label):
+    entry = label_names.get(label, {})
+    if isinstance(entry, dict):
+        translated = entry.get(language) or entry.get("en")
+        if isinstance(translated, str) and translated.strip():
+            return translated
+    return None
+
 
 # ---------- Styling ----------
 st.markdown(
     """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Noto+Sans+Devanagari:wght@400;600&family=Source+Sans+3:wght@400;600&display=swap');
 
 :root {
   --bg: #0e2318;
@@ -35,7 +79,7 @@ st.markdown(
   --edge: rgba(255,255,255,.14);
 }
 
-html, body, [class*="css"], .stApp { font-family: 'Source Sans 3', sans-serif; }
+html, body, [class*="css"], .stApp { font-family: 'Source Sans 3', 'Noto Sans Devanagari', sans-serif; }
 .stApp {
   color: var(--text);
   background:
@@ -50,7 +94,7 @@ html, body, [class*="css"], .stApp { font-family: 'Source Sans 3', sans-serif; }
 [data-testid="stMarkdownContainer"] p, [data-testid="stCaptionContainer"] { color: var(--text); }
 [data-testid="stCaptionContainer"] { color: var(--muted) !important; }
 
-h1, h2, h3, h4 { font-family: 'Bricolage Grotesque', sans-serif !important; color: var(--text) !important; }
+h1, h2, h3, h4 { font-family: 'Bricolage Grotesque', 'Noto Sans Devanagari', sans-serif !important; color: var(--text) !important; }
 h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
 /* Hero */
@@ -74,7 +118,7 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
   flex: 1; background: var(--glass); border: 1px solid var(--edge);
   border-radius: 16px; padding: .7rem .5rem; text-align: center; color: var(--text); font-size: .95rem;
 }
-.step b { display: block; font-family: 'Bricolage Grotesque', sans-serif; color: var(--lime); font-size: 1.05rem; }
+.step b { display: block; font-family: 'Bricolage Grotesque', 'Noto Sans Devanagari', sans-serif; color: var(--lime); font-size: 1.05rem; }
 
 /* Inputs */
 .stTabs [data-baseweb="tab-list"] { gap: 8px; }
@@ -107,12 +151,12 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
 .ring svg { transform: rotate(-90deg); }
 .ring .pct {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 1.25rem; color: var(--text); line-height: 1;
+  font-family: 'Bricolage Grotesque', 'Noto Sans Devanagari', sans-serif; font-weight: 800; font-size: 1.25rem; color: var(--text); line-height: 1;
 }
-.ring .pct small { font-family: 'Source Sans 3', sans-serif; font-weight: 400; font-size: .7rem; color: var(--muted); margin-top: 2px; }
+.ring .pct small { font-family: 'Source Sans 3', 'Noto Sans Devanagari', sans-serif; font-weight: 400; font-size: .7rem; color: var(--muted); margin-top: 2px; }
 .crop { color: var(--sun); font-size: .95rem; margin: 0; }
 .name {
-  font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800;
+  font-family: 'Bricolage Grotesque', 'Noto Sans Devanagari', sans-serif; font-weight: 800;
   font-size: 1.6rem; color: #fff; line-height: 1.15; margin: .1rem 0 .55rem 0;
 }
 .badge {
@@ -145,7 +189,7 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
 .sup-row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; padding: .35rem 0; }
 .sup-row + .sup-row { border-top: 1px dashed var(--edge); }
 .sup-title {
-  flex: 0 0 5.2rem; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700;
+  flex: 0 0 5.2rem; font-family: 'Bricolage Grotesque', 'Noto Sans Devanagari', sans-serif; font-weight: 700;
   font-size: 1rem; text-align: left;
 }
 .sup-row.crops .sup-title { color: var(--lime); }
@@ -236,11 +280,28 @@ def load_model():
 
 
 @st.cache_data
-def load_labels_and_advice():
+def load_labels_and_advice(language):
     with open("models/labels_v2.txt") as f:
         labels = f.read().splitlines()
     with open("app/advice.json") as f:
-        advice = json.load(f)
+        english_advice = json.load(f)
+    advice_file = {"hi": "app/advice_hi.json", "mr": "app/advice_mr.json"}.get(language)
+    if advice_file:
+        try:
+            with open(advice_file, encoding="utf-8") as f:
+                translated_advice = json.load(f)
+        except FileNotFoundError:
+            translated_advice = {}
+    else:
+        translated_advice = english_advice
+
+    advice = {}
+    for label, english_entry in english_advice.items():
+        translated_entry = translated_advice.get(label, {})
+        advice[label] = {}
+        for field in ("about", "do", "see_expert"):
+            text = translated_entry.get(field)
+            advice[label][field] = text if isinstance(text, str) and text.strip() else english_entry.get(field, "")
     return labels, advice
 
 
@@ -255,7 +316,7 @@ def load_v3():
     return out
 
 
-labels, advice = load_labels_and_advice()
+labels, advice = load_labels_and_advice(language)
 model = load_model() if mode == CLASSIC else None
 
 
@@ -267,6 +328,18 @@ def pretty(label, default_crop=""):
     return crop.replace("_", " "), cond.replace("_", " ")
 
 
+def display_label_parts(label, default_crop=""):
+    translated = translated_model_label(label)
+    if isinstance(translated, str) and translated.strip():
+        if " — " in translated:
+            return tuple(translated.split(" — ", 1))
+        if label == "Not_a_leaf":
+            return "", translated
+        group = t("produce") if default_crop.lower() == "produce" else t("leaf")
+        return group, translated
+    return pretty(label, default_crop)
+
+
 def is_healthy(label):
     low = label.lower()
     good = any(w in low for w in ("healthy", "fresh"))
@@ -274,18 +347,22 @@ def is_healthy(label):
     return good and not bad
 
 
-def produce_advice(healthy, name):
-    if healthy:
-        return {
-            "about": f"This {name} looks fresh in the photo. No clear signs of rot or mould were found.",
-            "do": "It should be fine to eat. Wash it well under running water first, and store it in a cool place or the fridge to keep it fresh longer.",
-            "see_expert": "A photo cannot show everything. If it smells sour, or feels slimy or mushy inside, do not eat it.",
-        }
+def produce_advice(healthy, name, language):
+    condition = "healthy" if healthy else "spoiled"
+    texts = PRODUCE_ADVICE.get(language, PRODUCE_ADVICE["en"])[condition]
     return {
-        "about": f"This {name} shows signs of spoilage such as rot, mould or decay.",
-        "do": "Do not eat it. Mould can spread through soft fruit, so cutting off the bad part is not safe. Throw it away and wash your hands and any surface it touched.",
-        "see_expert": "If you already ate some and feel sick (vomiting, stomach pain or fever), see a doctor.",
+        field: text.format(name=name)
+        for field, text in texts.items()
     }
+
+
+def produce_advice_name(label, default_crop):
+    if language == "en":
+        return display_label_parts(label, default_crop)[1]
+    fruit = label.rsplit("_", 1)[-1]
+    if fruit in {"apple", "banana", "orange", "tomato"}:
+        return t(fruit)
+    return display_label_parts(label, default_crop)[1]
 
 
 def esc(text):
@@ -301,66 +378,66 @@ def ring(pct, color):
         f'<circle cx="48" cy="48" r="{r}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="9"/>'
         f'<circle cx="48" cy="48" r="{r}" fill="none" stroke="{color}" stroke-width="9" '
         f'stroke-linecap="round" stroke-dasharray="{dash:.1f} {circ:.1f}"/></svg>'
-        f'<div class="pct">{pct:.0f}%<small>sure</small></div></div>'
+        f'<div class="pct">{pct:.0f}%<small>{esc(t("sure"))}</small></div></div>'
     )
 
 
 # ---------- Header ----------
 st.markdown(
-    """
+    f"""
 <div class="hero">
   <div class="leaf">🌿</div>
-  <h1>Food and Crop Health Analyser</h1>
-  <p>Snap a leaf or fruit and know what to do next.</p>
+  <h1>{esc(t("hero_title"))}</h1>
+  <p>{esc(t("hero_subtitle"))}</p>
 </div>
 <div class="supported">
   <div class="sup-row crops">
-    <div class="sup-title">🌱 Crops</div>
+    <div class="sup-title">🌱 {esc(t("crops_title"))}</div>
     <div class="sup-chips">
-      <span class="sup-chip">🥔 Potato</span><span class="sup-chip">🍅 Tomato</span><span class="sup-chip">🥭 Mango</span>
+      <span class="sup-chip">🥔 {esc(t("potato"))}</span><span class="sup-chip">🍅 {esc(t("tomato"))}</span><span class="sup-chip">🥭 {esc(t("mango"))}</span>
     </div>
   </div>
   <div class="sup-row fruits">
-    <div class="sup-title">🧺 Fruits</div>
+    <div class="sup-title">🧺 {esc(t("fruits_title"))}</div>
     <div class="sup-chips">
-      <span class="sup-chip">🍎 Apple</span><span class="sup-chip">🍌 Banana</span><span class="sup-chip">🍊 Orange</span><span class="sup-chip">🍅 Tomato</span>
+      <span class="sup-chip">🍎 {esc(t("apple"))}</span><span class="sup-chip">🍌 {esc(t("banana"))}</span><span class="sup-chip">🍊 {esc(t("orange"))}</span><span class="sup-chip">🍅 {esc(t("tomato"))}</span>
     </div>
   </div>
 </div>
 <div class="steps">
-  <div class="step"><b>1. Snap</b>Photo of a leaf or fruit</div>
-  <div class="step"><b>2. Scan</b>AI checks it</div>
-  <div class="step"><b>3. Act</b>Get clear advice</div>
+  <div class="step"><b>{esc(t("step_snap"))}</b>{esc(t("step_snap_desc"))}</div>
+  <div class="step"><b>{esc(t("step_scan"))}</b>{esc(t("step_scan_desc"))}</div>
+  <div class="step"><b>{esc(t("step_act"))}</b>{esc(t("step_act_desc"))}</div>
 </div>
 """,
     unsafe_allow_html=True,
 )
 
-with st.expander("Tips for a good photo"):
+with st.expander(t("tips_title")):
     st.markdown(
-        """
+        f"""
 <ul class="tips">
-<li>Use daylight and avoid harsh shadows.</li>
-<li>Fill the frame with a single leaf or fruit.</li>
-<li>Keep it steady, flat if it's a leaf, and in focus.</li>
-<li>Include the spots or damage you're worried about.</li>
+<li>{esc(t("tip_daylight"))}</li>
+<li>{esc(t("tip_fill_frame"))}</li>
+<li>{esc(t("tip_steady"))}</li>
+<li>{esc(t("tip_spots"))}</li>
 </ul>
 """,
         unsafe_allow_html=True,
     )
 
 # ---------- Input ----------
-tab_cam, tab_up = st.tabs(["📷 Take a photo", "🖼️ Upload a photo"])
+tab_cam, tab_up = st.tabs([f"📷 {t('tab_camera')}", f"🖼️ {t('tab_upload')}"])
 with tab_cam:
-    cam_file = st.camera_input("Take a photo of a leaf or fruit", label_visibility="collapsed")
+    cam_file = st.camera_input(t("camera_label"), label_visibility="collapsed")
 with tab_up:
-    up_file = st.file_uploader("Upload a photo", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+    up_file = st.file_uploader(t("upload_label"), type=["jpg", "jpeg", "png"], label_visibility="collapsed")
 
 file = cam_file or up_file
 
 # ---------- Analysis ----------
 if file is None:
-    st.info("Take or upload a photo of a supported crop leaf or fruit to begin.")
+    st.info(t("no_photo"))
 else:
     photo_key = hashlib.sha256(file.getvalue()).hexdigest()
     if st.session_state.get("_xai_photo_key") != photo_key:
@@ -378,7 +455,7 @@ else:
     heatmap_input = x.astype("float32")
     heatmap_class_idx = None
 
-    with st.spinner("Analysing photo..."):
+    with st.spinner(t("analyzing")):
         if mode == CLASSIC:
             probs = model.predict(x, verbose=0)[0]
         else:
@@ -394,10 +471,13 @@ else:
             rp = r_model.predict(xf, verbose=0)[0]
             route = r_labels[int(np.argmax(rp))].strip().lower()
             if DEBUG:
-                st.caption("Router probabilities")
+                st.caption(t("router_probabilities"))
                 st.code(
                     json.dumps(
-                        {l: round(float(v), 3) for l, v in zip(r_labels, rp)},
+                        {
+                            translated_model_label(l) or l: round(float(v), 3)
+                            for l, v in zip(r_labels, rp)
+                        },
                         indent=2,
                     ),
                     language="json",
@@ -433,83 +513,24 @@ else:
         pct = conf * 100
         heatmap_class_idx = i
 
-    st.markdown("### Result")
-    col_img, col_heatmap, col_res = st.columns([1, 1, 1.5], gap="medium")
+    st.markdown(f"### {t('result')}")
+    col_img, col_res = st.columns([1, 1.5], gap="medium")
 
     with col_img:
-        st.image(img, width="stretch", caption="Your photo")
-
-    with col_heatmap:
-        st.markdown("#### AI heatmap")
-        show_heatmap = st.radio(
-            "Would you like to see the heatmap?",
-            ["No", "Yes"],
-            index=0,
-            horizontal=True,
-            key=f"show_heatmap_{photo_key}",
-        )
-        if show_heatmap == "Yes":
-            if heatmap_model is None or heatmap_class_idx is None:
-                st.info("Heatmap is unavailable for this photo.")
-            else:
-                explanation_method = st.selectbox(
-                    "Explanation method",
-                    ["Grad-CAM", "LIME", "SHAP"],
-                    key=f"explanation_method_{photo_key}",
-                )
-                explanation_cache = st.session_state["_xai_heatmaps"]
-
-                def target_class_probabilities(images):
-                    batch = np.asarray(images, dtype=np.float32)
-                    if mode != CLASSIC:
-                        if NEW_SCALING == "zero_one":
-                            batch = batch / 255.0
-                        elif NEW_SCALING == "minus_one_one":
-                            batch = batch / 127.5 - 1.0
-                    predictions = heatmap_model.predict(batch, verbose=0)
-                    return np.clip(predictions[:, heatmap_class_idx], 0.0, 1.0)
-
-                if explanation_method not in explanation_cache:
-                    with st.spinner(f"Generating {explanation_method} explanation..."):
-                        if explanation_method == "Grad-CAM":
-                            cam, _ = make_gradcam(
-                                heatmap_model,
-                                heatmap_input,
-                                class_idx=heatmap_class_idx,
-                            )
-                        elif explanation_method == "LIME":
-                            def lime_probabilities(images):
-                                scores = target_class_probabilities(images)
-                                return np.column_stack((1.0 - scores, scores))
-
-                            cam = make_lime_heatmap(
-                                np.asarray(img),
-                                lime_probabilities,
-                            )
-                        else:
-                            cam = make_shap_heatmap(
-                                np.asarray(img),
-                                target_class_probabilities,
-                            )
-                    explanation_cache[explanation_method] = cam
-
-                cam = explanation_cache[explanation_method]
-                if float(np.max(cam)) <= 1e-8:
-                    st.info("The model found no strongly highlighted region for this prediction.")
-                st.image(overlay_heatmap(img, cam), width="stretch")
+        st.image(img, width="stretch", caption=t("your_photo"))
 
     if rejected:
         with col_res:
             st.markdown(
-                """
+                f"""
 <div class="card status warn">
   <div>
-    <p class="crop">Not recognised</p>
-    <div class="name">Not a leaf or fruit</div>
-    <span class="badge warn">Try another photo</span>
+    <p class="crop">{esc(t("not_recognised"))}</p>
+    <div class="name">{esc(t("not_a_leaf_or_fruit"))}</div>
+    <span class="badge warn">{esc(t("try_another_photo"))}</span>
   </div>
 </div>
-<div class="card advice"><p>Take a close, well-lit photo of a single leaf or fruit.</p></div>
+<div class="card advice"><p>{esc(t("rejected_advice"))}</p></div>
 """,
                 unsafe_allow_html=True,
             )
@@ -521,23 +542,23 @@ else:
 <div class="card status warn">
   {ring(pct, "#ffd66b")}
   <div>
-    <p class="crop">Result unclear</p>
-    <div class="name">Not sure yet</div>
-    <span class="badge warn">Retake photo</span>
+    <p class="crop">{esc(t("result_unclear"))}</p>
+    <div class="name">{esc(t("not_sure_yet"))}</div>
+    <span class="badge warn">{esc(t("retake_photo"))}</span>
   </div>
 </div>
-<div class="card advice"><p>Take the photo in good light, close to one leaf or fruit, and keep it in focus.</p></div>
+<div class="card advice"><p>{esc(t("unclear_advice"))}</p></div>
 """,
                     unsafe_allow_html=True,
                 )
             else:
-                crop, cond = pretty(active_labels[i], group)
+                crop, cond = display_label_parts(active_labels[i], group)
                 healthy = is_healthy(active_labels[i])
                 cls = "" if healthy else "bad"
                 if group == "Produce":
-                    badge = "Fresh" if healthy else "Spoiled"
+                    badge = t("badge_fresh") if healthy else t("badge_spoiled")
                 else:
-                    badge = "Healthy" if healthy else "Disease detected"
+                    badge = t("badge_healthy") if healthy else t("badge_disease_detected")
                 color = "#7be0a0" if healthy else "#ff8a6b"
                 st.markdown(
                     f"""
@@ -546,7 +567,7 @@ else:
   <div>
     <p class="crop">{esc(crop)}</p>
     <div class="name">{esc(cond)}</div>
-    <span class="badge {cls}">{badge}</span>
+    <span class="badge {cls}">{esc(badge)}</span>
   </div>
 </div>
 """,
@@ -558,34 +579,95 @@ else:
             if not a and group == "Produce":
                 a = produce_advice(
                     is_healthy(active_labels[i]),
-                    pretty(active_labels[i], group)[1],
+                    produce_advice_name(active_labels[i], group),
+                    language,
                 )
             if a.get("about"):
                 st.markdown(
-                    f'<div class="card advice about"><h4>About this</h4><p>{esc(a["about"])}</p></div>',
+                    f'<div class="card advice about"><h4>{esc(t("about"))}</h4><p>{esc(a["about"])}</p></div>',
                     unsafe_allow_html=True,
                 )
             if a.get("do"):
                 st.markdown(
-                    f'<div class="card advice todo"><h4>What to do</h4><p>{esc(a["do"])}</p></div>',
+                    f'<div class="card advice todo"><h4>{esc(t("do"))}</h4><p>{esc(a["do"])}</p></div>',
                     unsafe_allow_html=True,
                 )
             if a.get("see_expert"):
                 st.markdown(
-                    f'<div class="card advice expert"><h4>See an expert</h4><p>{esc(a["see_expert"])}</p></div>',
+                    f'<div class="card advice expert"><h4>{esc(t("see_expert"))}</h4><p>{esc(a["see_expert"])}</p></div>',
                     unsafe_allow_html=True,
                 )
 
-        with st.expander("Other possibilities"):
-            rows = ""
-            for k in np.argsort(probs)[::-1][:3]:
-                c, d = pretty(active_labels[int(k)], group)
-                p = float(probs[int(k)]) * 100
-                rows += (
-                    f'<div class="alt"><div class="n">{esc(c)} - {esc(d)}</div>'
-                    f'<div class="b"><span style="width:{p:.1f}%"></span></div>'
-                    f'<div class="p">{p:.1f}%</div></div>'
-                )
-            st.markdown(rows, unsafe_allow_html=True)
+            with st.expander(t("other_possibilities")):
+                rows = ""
+                for k in np.argsort(probs)[::-1][:3]:
+                    c, d = display_label_parts(active_labels[int(k)], group)
+                    p = float(probs[int(k)]) * 100
+                    rows += (
+                        f'<div class="alt"><div class="n">{esc(c)} - {esc(d)}</div>'
+                        f'<div class="b"><span style="width:{p:.1f}%"></span></div>'
+                        f'<div class="p">{p:.1f}%</div></div>'
+                    )
+                st.markdown(rows, unsafe_allow_html=True)
 
-st.caption("This tool gives guidance only. For serious outbreaks, check with a local agriculture expert.")
+            with st.expander(t("ai_heatmap")):
+                st.caption(t("heatmap_caption"))
+                show_heatmap = st.checkbox(
+                    t("show_heatmap"),
+                    key=f"show_heatmap_{photo_key}",
+                )
+                if show_heatmap:
+                    if heatmap_model is None or heatmap_class_idx is None:
+                        st.info(t("heatmap_unavailable"))
+                    else:
+                        explanation_method = st.selectbox(
+                            t("explanation_method"),
+                            ["Grad-CAM", "LIME", "SHAP"],
+                            key=f"explanation_method_{photo_key}",
+                        )
+                        explanation_cache = st.session_state["_xai_heatmaps"]
+
+                        def target_class_probabilities(images):
+                            batch = np.asarray(images, dtype=np.float32)
+                            if mode != CLASSIC:
+                                if NEW_SCALING == "zero_one":
+                                    batch = batch / 255.0
+                                elif NEW_SCALING == "minus_one_one":
+                                    batch = batch / 127.5 - 1.0
+                            predictions = heatmap_model.predict(batch, verbose=0)
+                            return np.clip(predictions[:, heatmap_class_idx], 0.0, 1.0)
+
+                        if explanation_method not in explanation_cache:
+                            with st.spinner(
+                                t("generating_explanation").format(
+                                    method=explanation_method
+                                )
+                            ):
+                                if explanation_method == "Grad-CAM":
+                                    cam, _ = make_gradcam(
+                                        heatmap_model,
+                                        heatmap_input,
+                                        class_idx=heatmap_class_idx,
+                                    )
+                                elif explanation_method == "LIME":
+                                    def lime_probabilities(images):
+                                        scores = target_class_probabilities(images)
+                                        return np.column_stack((1.0 - scores, scores))
+
+                                    cam = make_lime_heatmap(
+                                        np.asarray(img),
+                                        lime_probabilities,
+                                    )
+                                else:
+                                    cam = make_shap_heatmap(
+                                        np.asarray(img),
+                                        target_class_probabilities,
+                                    )
+                            explanation_cache[explanation_method] = cam
+
+                        cam = explanation_cache[explanation_method]
+                        if float(np.max(cam)) <= 1e-8:
+                            st.info(t("heatmap_no_highlights"))
+                        st.image(overlay_heatmap(img, cam), width="stretch")
+
+st.caption(t("footer"))

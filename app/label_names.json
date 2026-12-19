@@ -1,0 +1,137 @@
+{
+  "Not_a_leaf": {
+    "en": "Not a leaf",
+    "hi": "पत्ता नहीं",
+    "mr": "पान नाही"
+  },
+  "Potato___Early_blight": {
+    "en": "Potato — Early blight",
+    "hi": "आलू — अगेती झुलसा",
+    "mr": "बटाटा — लवकर येणारा करपा"
+  },
+  "Potato___Late_blight": {
+    "en": "Potato — Late blight",
+    "hi": "आलू — पछेती झुलसा",
+    "mr": "बटाटा — उशिराचा करपा"
+  },
+  "Potato___healthy": {
+    "en": "Potato — Healthy",
+    "hi": "आलू — स्वस्थ",
+    "mr": "बटाटा — निरोगी"
+  },
+  "Tomato___Bacterial_spot": {
+    "en": "Tomato — Bacterial spot",
+    "hi": "टमाटर — जीवाणु धब्बा",
+    "mr": "टोमॅटो — जिवाणूजन्य ठिपके"
+  },
+  "Tomato___Early_blight": {
+    "en": "Tomato — Early blight",
+    "hi": "टमाटर — अगेती झुलसा",
+    "mr": "टोमॅटो — लवकर येणारा करपा"
+  },
+  "Tomato___Late_blight": {
+    "en": "Tomato — Late blight",
+    "hi": "टमाटर — पछेती झुलसा",
+    "mr": "टोमॅटो — उशिराचा करपा"
+  },
+  "Tomato___Leaf_Mold": {
+    "en": "Tomato — Leaf mold",
+    "hi": "टमाटर — पत्ती की फफूंदी",
+    "mr": "टोमॅटो — पानांवरील बुरशी"
+  },
+  "Tomato___Septoria_leaf_spot": {
+    "en": "Tomato — Septoria leaf spot",
+    "hi": "टमाटर — सेप्टोरिया के पत्तों पर धब्बे",
+    "mr": "टोमॅटो — सेप्टोरियामुळे पानांवर पडणारे डाग"
+  },
+  "Tomato___Spider_mites Two-spotted_spider_mite": {
+    "en": "Tomato — Two-spotted spider mite",
+    "hi": "टमाटर — दो धब्बों वाला मकड़ी जैसा कीट",
+    "mr": "टोमॅटो — दोन ठिपक्यांचा कोळी कीटक"
+  },
+  "Tomato___Target_Spot": {
+    "en": "Tomato — Target spot",
+    "hi": "टमाटर — निशाने जैसे दिखने वाले धब्बे",
+    "mr": "टोमॅटो — लक्ष्याकृती ठिपके"
+  },
+  "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+    "en": "Tomato — Tomato yellow leaf curl virus",
+    "hi": "टमाटर — पीली पत्ती मोड़ने वाला वायरस",
+    "mr": "टोमॅटो — पिवळी पाने वाकवणारा विषाणू"
+  },
+  "Tomato___Tomato_mosaic_virus": {
+    "en": "Tomato — Tomato mosaic virus",
+    "hi": "टमाटर — मोज़ेक वायरस",
+    "mr": "टोमॅटो — मोझॅक विषाणू"
+  },
+  "Tomato___healthy": {
+    "en": "Tomato — Healthy",
+    "hi": "टमाटर — स्वस्थ",
+    "mr": "टोमॅटो — निरोगी"
+  },
+  "other_leaf": {
+    "en": "Other leaf",
+    "hi": "अन्य पत्ता",
+    "mr": "इतर पान"
+  },
+  "fresh_apple": {
+    "en": "fresh apple",
+    "hi": "ताज़ा सेब",
+    "mr": "ताजे सफरचंद"
+  },
+  "fresh_banana": {
+    "en": "fresh banana",
+    "hi": "ताज़ा केला",
+    "mr": "ताजे केळे"
+  },
+  "fresh_orange": {
+    "en": "fresh orange",
+    "hi": "ताज़ा संतरा",
+    "mr": "ताजे संत्रे"
+  },
+  "fresh_tomato": {
+    "en": "fresh tomato",
+    "hi": "ताज़ा टमाटर",
+    "mr": "ताजा टोमॅटो"
+  },
+  "other_food": {
+    "en": "other produce",
+    "hi": "अन्य फल या सब्ज़ी",
+    "mr": "इतर फळ किंवा भाजी"
+  },
+  "rotten_apple": {
+    "en": "rotten apple",
+    "hi": "सड़ा हुआ सेब",
+    "mr": "कुजलेले सफरचंद"
+  },
+  "rotten_banana": {
+    "en": "rotten banana",
+    "hi": "सड़ा हुआ केला",
+    "mr": "कुजलेले केळे"
+  },
+  "rotten_orange": {
+    "en": "rotten orange",
+    "hi": "सड़ा हुआ संतरा",
+    "mr": "कुजलेले संत्रे"
+  },
+  "rotten_tomato": {
+    "en": "rotten tomato",
+    "hi": "सड़ा हुआ टमाटर",
+    "mr": "कुजलेला टोमॅटो"
+  },
+  "leaf": {
+    "en": "Leaf",
+    "hi": "पत्ता",
+    "mr": "पान"
+  },
+  "other": {
+    "en": "Other",
+    "hi": "अन्य",
+    "mr": "इतर"
+  },
+  "produce": {
+    "en": "Produce",
+    "hi": "फल या सब्ज़ी",
+    "mr": "फळ किंवा भाजी"
+  }
+}

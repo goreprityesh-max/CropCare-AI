@@ -1,3 +1,4 @@
+from explain import make_gradcam, overlay_heatmap
 import html
 import json
 
@@ -212,7 +213,7 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
 # CLASSIC = the old single model (crop_model_v2.keras)
 CLASSIC = "Classic model"
 NEW = "New model (leaf / produce)"
-mode = NEW  # change to CLASSIC to go back to the old model
+mode = NEW
 
 # Pixel scaling for the NEW models: "raw" (0-255), "zero_one" (0-1) or "minus_one_one" (-1 to 1)
 # If the new models give confident but wrong answers, try the other two values.
@@ -378,7 +379,14 @@ else:
             rp = r_model.predict(xf, verbose=0)[0]
             route = r_labels[int(np.argmax(rp))].strip().lower()
             if DEBUG:
-                st.write("Router:", {l: round(float(v), 3) for l, v in zip(r_labels, rp)})
+                st.caption("Router probabilities")
+                st.code(
+                    json.dumps(
+                        {l: round(float(v), 3) for l, v in zip(r_labels, rp)},
+                        indent=2,
+                    ),
+                    language="json",
+                )
 
             if route == "leaf":
                 m, active_labels = v3["crop"]
@@ -497,5 +505,19 @@ else:
                     f'<div class="p">{p:.1f}%</div></div>'
                 )
             st.markdown(rows, unsafe_allow_html=True)
+
+        if conf >= 0.60:
+            with st.expander("Why did the AI say this?"):
+                if st.checkbox("Show heatmap"):
+                    gx = x.astype("float32") if mode == CLASSIC else xf
+                    gm = model if mode == CLASSIC else m
+                    try:
+                        cam, _ = make_gradcam(gm, gx, class_idx=i)
+                        st.image(overlay_heatmap(img, cam), width="stretch",
+                                 caption="Red/yellow = areas that influenced the result most")
+                    except Exception as e:
+                        st.warning("Heatmap is not available for this model.")
+                        if DEBUG:
+                            st.exception(e)
 
 st.caption("This tool gives guidance only. For serious outbreaks, check with a local agriculture expert.")

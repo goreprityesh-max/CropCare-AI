@@ -1,4 +1,5 @@
 from explain import make_gradcam, overlay_heatmap
+import hashlib
 import html
 import json
 
@@ -356,6 +357,7 @@ file = cam_file or up_file
 if file is None:
     st.info("Take or upload a photo of a supported crop leaf or fruit to begin.")
 else:
+    photo_key = hashlib.sha256(file.getvalue()).hexdigest()
     img = Image.open(file).convert("RGB").resize((224, 224))
     x = np.expand_dims(np.array(img), 0)
 
@@ -363,6 +365,9 @@ else:
     group = ""
     rejected = False
     probs = None
+    heatmap_model = model if mode == CLASSIC else None
+    heatmap_input = x.astype("float32")
+    heatmap_class_idx = None
 
     with st.spinner("Analysing photo..."):
         if mode == CLASSIC:
@@ -374,6 +379,7 @@ else:
             elif NEW_SCALING == "minus_one_one":
                 xf = xf / 127.5 - 1.0
 
+            heatmap_input = xf
             v3 = load_v3()
             r_model, r_labels = v3["router"]
             rp = r_model.predict(xf, verbose=0)[0]
@@ -406,11 +412,48 @@ else:
                     group = "Produce"
                     probs = m.predict(xf, verbose=0)[0]
 
+            if rejected:
+                heatmap_model = r_model
+                heatmap_class_idx = int(np.argmax(rp))
+            else:
+                heatmap_model = m
+
+    if not rejected:
+        i = int(np.argmax(probs))
+        conf = float(probs[i])
+        pct = conf * 100
+        heatmap_class_idx = i
+
     st.markdown("### Result")
-    col_img, col_res = st.columns([1, 1.5], gap="medium")
+    col_img, col_heatmap, col_res = st.columns([1, 1, 1.5], gap="medium")
 
     with col_img:
         st.image(img, width="stretch", caption="Your photo")
+
+    with col_heatmap:
+        st.markdown("#### AI heatmap")
+        show_heatmap = st.radio(
+            "Would you like to see the heatmap?",
+            ["No", "Yes"],
+            index=0,
+            horizontal=True,
+            key=f"show_heatmap_{photo_key}",
+        )
+        if show_heatmap == "Yes":
+            if heatmap_model is None or heatmap_class_idx is None:
+                st.info("Heatmap is unavailable for this photo.")
+            else:
+                try:
+                    cam, _ = make_gradcam(
+                        heatmap_model,
+                        heatmap_input,
+                        class_idx=heatmap_class_idx,
+                    )
+                    if float(np.max(cam)) <= 1e-8:
+                        st.info("The model found no strongly highlighted region for this prediction.")
+                    st.image(overlay_heatmap(img, cam), width="stretch")
+                except Exception as e:
+                    st.warning(f"Heatmap could not be generated: {e}")
 
     if rejected:
         with col_res:
@@ -428,10 +471,6 @@ else:
                 unsafe_allow_html=True,
             )
     else:
-        i = int(np.argmax(probs))
-        conf = float(probs[i])
-        pct = conf * 100
-
         with col_res:
             if conf < 0.60:
                 st.markdown(
@@ -505,19 +544,5 @@ else:
                     f'<div class="p">{p:.1f}%</div></div>'
                 )
             st.markdown(rows, unsafe_allow_html=True)
-
-        if conf >= 0.60:
-            with st.expander("Why did the AI say this?"):
-                if st.checkbox("Show heatmap"):
-                    gx = x.astype("float32") if mode == CLASSIC else xf
-                    gm = model if mode == CLASSIC else m
-                    try:
-                        cam, _ = make_gradcam(gm, gx, class_idx=i)
-                        st.image(overlay_heatmap(img, cam), width="stretch",
-                                 caption="Red/yellow = areas that influenced the result most")
-                    except Exception as e:
-                        st.warning("Heatmap is not available for this model.")
-                        if DEBUG:
-                            st.exception(e)
 
 st.caption("This tool gives guidance only. For serious outbreaks, check with a local agriculture expert.")

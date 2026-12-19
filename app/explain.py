@@ -91,3 +91,93 @@ def overlay_heatmap(img, cam, strength=0.6):
     a = (strength * v)[..., None]
     out = np.asarray(img, dtype=np.float32) * (1 - a) + heat * 255 * a
     return Image.fromarray(np.uint8(np.clip(out, 0, 255)))
+
+
+def _image_segments(image, n_segments=24):
+    from skimage.segmentation import slic
+
+    return slic(
+        image,
+        n_segments=n_segments,
+        compactness=10,
+        start_label=0,
+        convert2lab=False,
+        channel_axis=-1,
+    )
+
+
+def _segment_weights_to_heatmap(segments, weights):
+    cam = np.zeros(segments.shape, dtype=np.float32)
+    weights = [(int(segment), abs(float(weight))) for segment, weight in weights]
+    max_weight = max((weight for _, weight in weights), default=0.0)
+    if max_weight <= 1e-8:
+        return cam
+
+    for segment, weight in weights:
+        cam[segments == segment] = weight / max_weight
+    return cam
+
+
+def make_lime_heatmap(image, predict_proba, num_samples=128):
+    from lime.lime_image import LimeImageExplainer
+
+    image = np.asarray(image, dtype=np.uint8)
+    segments = _image_segments(image)
+    segment_count = int(segments.max()) + 1
+    background = np.mean(image, axis=(0, 1)).astype(np.uint8)
+    explainer = LimeImageExplainer(random_state=0)
+    explanation = explainer.explain_instance(
+        image,
+        predict_proba,
+        labels=(1,),
+        hide_color=background,
+        num_features=min(8, segment_count),
+        num_samples=num_samples,
+        batch_size=32,
+        segmentation_fn=lambda _: segments,
+        random_seed=0,
+    )
+    return _segment_weights_to_heatmap(
+        segments,
+        explanation.local_exp.get(1, []),
+    )
+
+
+def make_shap_heatmap(image, predict_score, num_samples=128):
+    import shap
+
+    image = np.asarray(image, dtype=np.uint8)
+    segments = _image_segments(image)
+    segment_count = int(segments.max()) + 1
+    background = np.mean(image, axis=(0, 1)).astype(np.float32)
+
+    def predict_masked(masks):
+        masks = np.asarray(masks, dtype=np.float32)
+        if masks.ndim == 1:
+            masks = masks[None, :]
+        batch = np.broadcast_to(
+            image,
+            (len(masks), *image.shape),
+        ).astype(np.float32).copy()
+        for sample_idx, mask in enumerate(masks):
+            for segment_idx in np.flatnonzero(mask < 0.5):
+                batch[sample_idx][segments == segment_idx] = background
+        return np.asarray(predict_score(batch), dtype=np.float64).reshape(-1)
+
+    explainer = shap.KernelExplainer(
+        predict_masked,
+        np.zeros((1, segment_count), dtype=np.float32),
+        link="identity",
+    )
+    values = explainer.shap_values(
+        np.ones((1, segment_count), dtype=np.float32),
+        nsamples=max(num_samples, 2 * segment_count + 2),
+        silent=True,
+    )
+    if isinstance(values, list):
+        values = values[0]
+    values = np.asarray(values, dtype=np.float32).reshape(-1, segment_count)[0]
+    return _segment_weights_to_heatmap(
+        segments,
+        enumerate(values),
+    )

@@ -3,4 +3,7 @@ streamlit
 pillow
 numpy
 pandas
+lime==0.2.0.1
+scikit-image==0.26.0
+shap==0.54.1
 

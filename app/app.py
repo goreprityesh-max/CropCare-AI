@@ -1,4 +1,9 @@
-from explain import make_gradcam, overlay_heatmap
+from explain import (
+    make_gradcam,
+    make_lime_heatmap,
+    make_shap_heatmap,
+    overlay_heatmap,
+)
 import hashlib
 import html
 import json
@@ -358,6 +363,10 @@ if file is None:
     st.info("Take or upload a photo of a supported crop leaf or fruit to begin.")
 else:
     photo_key = hashlib.sha256(file.getvalue()).hexdigest()
+    if st.session_state.get("_xai_photo_key") != photo_key:
+        st.session_state["_xai_photo_key"] = photo_key
+        st.session_state["_xai_heatmaps"] = {}
+
     img = Image.open(file).convert("RGB").resize((224, 224))
     x = np.expand_dims(np.array(img), 0)
 
@@ -443,17 +452,51 @@ else:
             if heatmap_model is None or heatmap_class_idx is None:
                 st.info("Heatmap is unavailable for this photo.")
             else:
-                try:
-                    cam, _ = make_gradcam(
-                        heatmap_model,
-                        heatmap_input,
-                        class_idx=heatmap_class_idx,
-                    )
-                    if float(np.max(cam)) <= 1e-8:
-                        st.info("The model found no strongly highlighted region for this prediction.")
-                    st.image(overlay_heatmap(img, cam), width="stretch")
-                except Exception as e:
-                    st.warning(f"Heatmap could not be generated: {e}")
+                explanation_method = st.selectbox(
+                    "Explanation method",
+                    ["Grad-CAM", "LIME", "SHAP"],
+                    key=f"explanation_method_{photo_key}",
+                )
+                explanation_cache = st.session_state["_xai_heatmaps"]
+
+                def target_class_probabilities(images):
+                    batch = np.asarray(images, dtype=np.float32)
+                    if mode != CLASSIC:
+                        if NEW_SCALING == "zero_one":
+                            batch = batch / 255.0
+                        elif NEW_SCALING == "minus_one_one":
+                            batch = batch / 127.5 - 1.0
+                    predictions = heatmap_model.predict(batch, verbose=0)
+                    return np.clip(predictions[:, heatmap_class_idx], 0.0, 1.0)
+
+                if explanation_method not in explanation_cache:
+                    with st.spinner(f"Generating {explanation_method} explanation..."):
+                        if explanation_method == "Grad-CAM":
+                            cam, _ = make_gradcam(
+                                heatmap_model,
+                                heatmap_input,
+                                class_idx=heatmap_class_idx,
+                            )
+                        elif explanation_method == "LIME":
+                            def lime_probabilities(images):
+                                scores = target_class_probabilities(images)
+                                return np.column_stack((1.0 - scores, scores))
+
+                            cam = make_lime_heatmap(
+                                np.asarray(img),
+                                lime_probabilities,
+                            )
+                        else:
+                            cam = make_shap_heatmap(
+                                np.asarray(img),
+                                target_class_probabilities,
+                            )
+                    explanation_cache[explanation_method] = cam
+
+                cam = explanation_cache[explanation_method]
+                if float(np.max(cam)) <= 1e-8:
+                    st.info("The model found no strongly highlighted region for this prediction.")
+                st.image(overlay_heatmap(img, cam), width="stretch")
 
     if rejected:
         with col_res:

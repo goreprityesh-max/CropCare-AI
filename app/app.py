@@ -30,14 +30,20 @@ def t(key):
     return fallback if isinstance(fallback, str) and fallback.strip() else str(key)
 
 
-language_columns = st.columns([4, 1])
-with language_columns[1]:
-    st.selectbox(
+previous_language = st.session_state.get("lang", "English")
+fallback_language = previous_language if previous_language in LANGUAGE_OPTIONS else "English"
+with st.container(key="language-switch"):
+    selected_language = st.segmented_control(
         t("language"),
         list(LANGUAGE_OPTIONS),
-        key="lang",
+        format_func=lambda value: {"English": "EN", "हिन्दी": "हिन्दी", "मराठी": "मराठी"}[value],
+        selection_mode="single",
+        default=fallback_language,
         label_visibility="collapsed",
     )
+st.session_state["lang"] = (
+    selected_language if selected_language is not None else fallback_language
+)
 language = LANGUAGE_OPTIONS.get(st.session_state.get("lang"), "en")
 
 
@@ -77,6 +83,44 @@ st.markdown(
   --warn: #ffd66b;
   --glass: rgba(255,255,255,.06);
   --edge: rgba(255,255,255,.14);
+}
+
+.st-key-language-switch {
+  flex-direction: row !important; justify-content: flex-end; align-items: center;
+}
+.st-key-language-switch [data-testid="stButtonGroup"] {
+  display: flex; align-items: center; gap: .3rem; width: fit-content; max-width: 100%;
+  padding: 4px 5px; background: var(--glass); border: 1px solid var(--edge);
+  border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.24); backdrop-filter: blur(6px);
+}
+.st-key-language-switch [data-testid="stButtonGroup"]::before {
+  content: "🌐︎"; flex: 0 0 auto; padding: 0 .25rem 0 .35rem;
+  color: var(--lime); font-size: 1rem; line-height: 1;
+}
+.st-key-language-switch [role="radiogroup"] {
+  display: flex; flex-wrap: nowrap; gap: 2px; width: auto;
+}
+.st-key-language-switch [role="radio"] {
+  min-width: 0; min-height: 42px; padding: 0 .72rem;
+  border: 0 !important; border-radius: 999px !important;
+  background: transparent !important; color: var(--muted) !important;
+  box-shadow: none !important; white-space: nowrap;
+  font-family: 'Noto Sans Devanagari', 'Source Sans 3', sans-serif !important;
+  font-size: .95rem !important; line-height: 1.35;
+  transition: transform .15s ease, box-shadow .15s ease, filter .15s ease, background .15s ease;
+}
+.st-key-language-switch [role="radio"] p { margin: 0; font-size: inherit; }
+.st-key-language-switch [role="radio"][aria-checked="true"] {
+  background: linear-gradient(180deg, #d9ff85 0%, #b8f05a 55%, #9dd23f 100%) !important;
+  color: #0e2318 !important; font-weight: 700 !important;
+  box-shadow: 0 3px 0 #5f8a1c, 0 7px 12px rgba(0,0,0,.25),
+    inset 0 2px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(0,0,0,.08) !important;
+}
+.st-key-language-switch [role="radio"]:not([aria-checked="true"]):hover {
+  transform: translateY(-1px); filter: brightness(1.12);
+}
+.st-key-language-switch [role="radio"][aria-checked="true"]:hover {
+  transform: translateY(-1px); filter: brightness(1.04);
 }
 
 html, body, [class*="css"], .stApp { font-family: 'Source Sans 3', 'Noto Sans Devanagari', sans-serif; }
@@ -251,7 +295,8 @@ h3 { background: linear-gradient(90deg, var(--lime), var(--sun)); -webkit-backgr
 }
 @media (prefers-reduced-motion: reduce) {
   [data-testid="stFileUploader"] button, [data-testid="stCameraInput"] button,
-  .stButton > button, .stTabs [data-baseweb="tab"] { transition: none; }
+  .stButton > button, .stTabs [data-baseweb="tab"],
+  .st-key-language-switch [role="radio"] { transition: none; transform: none !important; filter: none !important; }
 }
 </style>
 """,

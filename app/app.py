@@ -7,10 +7,14 @@ from explain import (
 import hashlib
 import html
 import json
+import re
+from io import BytesIO
 
 import numpy as np
 import streamlit as st
 import tensorflow as tf
+from gtts import gTTS
+from gtts.tts import gTTSError
 from PIL import Image
 
 from translations import PRODUCE_ADVICE, UI
@@ -410,6 +414,20 @@ def produce_advice_name(label, default_crop):
     return display_label_parts(label, default_crop)[1]
 
 
+def clean_speech_text(text):
+    text = re.sub(r"[\U0001F1E0-\U0001FAFF\u2600-\u27BF\u200d\ufe0e\ufe0f]", "", str(text))
+    text = re.sub(r"(?m)^\s*[-+]\s+|\d+\.\s+", "", text)
+    text = re.sub(r"[`*_#>|{}\[\]]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+@st.cache_data(show_spinner=False)
+def generate_speech(text, language):
+    audio = BytesIO()
+    gTTS(text=text, lang=language).write_to_fp(audio)
+    return audio.getvalue()
+
+
 def esc(text):
     return html.escape(str(text))
 
@@ -579,6 +597,9 @@ else:
 """,
                 unsafe_allow_html=True,
             )
+        speech_text = clean_speech_text(
+            f"{t('not_a_leaf_or_fruit')} {t('rejected_advice')}"
+        )
     else:
         with col_res:
             if conf < 0.60:
@@ -643,6 +664,13 @@ else:
                     unsafe_allow_html=True,
                 )
 
+            speech_text = clean_speech_text(
+                " ".join(
+                    [crop, cond]
+                    + [a.get(field, "") for field in ("about", "do", "see_expert")]
+                )
+            )
+
             with st.expander(t("other_possibilities")):
                 rows = ""
                 for k in np.argsort(probs)[::-1][:3]:
@@ -655,64 +683,90 @@ else:
                     )
                 st.markdown(rows, unsafe_allow_html=True)
 
-            with st.expander(t("ai_heatmap")):
-                st.caption(t("heatmap_caption"))
-                show_heatmap = st.checkbox(
-                    t("show_heatmap"),
-                    key=f"show_heatmap_{photo_key}",
+    if rejected or conf >= 0.60:
+        audio_key = (
+            f"_speech_audio_{language}_"
+            f"{hashlib.sha256(speech_text.encode('utf-8')).hexdigest()}"
+        )
+        autoplay_audio = False
+        if st.button(t("listen"), key=f"listen_{photo_key}_{language}"):
+            try:
+                st.session_state[audio_key] = generate_speech(
+                    speech_text,
+                    language,
                 )
-                if show_heatmap:
-                    if heatmap_model is None or heatmap_class_idx is None:
-                        st.info(t("heatmap_unavailable"))
-                    else:
-                        explanation_method = st.selectbox(
-                            t("explanation_method"),
-                            ["Grad-CAM", "LIME", "SHAP"],
-                            key=f"explanation_method_{photo_key}",
+                autoplay_audio = True
+            except gTTSError:
+                st.warning(t("speech_error"))
+        if audio_key in st.session_state:
+            st.audio(
+                st.session_state[audio_key],
+                format="audio/mp3",
+                autoplay=autoplay_audio,
+            )
+
+        with st.expander(t("ai_heatmap")):
+            st.caption(t("heatmap_caption"))
+            show_heatmap = st.checkbox(
+                t("show_heatmap"),
+                key=f"show_heatmap_{photo_key}",
+            )
+            if show_heatmap:
+                if heatmap_model is None or heatmap_class_idx is None:
+                    st.info(t("heatmap_unavailable"))
+                else:
+                    explanation_method = st.selectbox(
+                        t("explanation_method"),
+                        ["Grad-CAM", "LIME", "SHAP"],
+                        key=f"explanation_method_{photo_key}",
+                    )
+                    explanation_cache = st.session_state["_xai_heatmaps"]
+
+                    def target_class_probabilities(images):
+                        batch = np.asarray(images, dtype=np.float32)
+                        if mode != CLASSIC:
+                            if NEW_SCALING == "zero_one":
+                                batch = batch / 255.0
+                            elif NEW_SCALING == "minus_one_one":
+                                batch = batch / 127.5 - 1.0
+                        predictions = heatmap_model.predict(batch, verbose=0)
+                        return np.clip(
+                            predictions[:, heatmap_class_idx],
+                            0.0,
+                            1.0,
                         )
-                        explanation_cache = st.session_state["_xai_heatmaps"]
 
-                        def target_class_probabilities(images):
-                            batch = np.asarray(images, dtype=np.float32)
-                            if mode != CLASSIC:
-                                if NEW_SCALING == "zero_one":
-                                    batch = batch / 255.0
-                                elif NEW_SCALING == "minus_one_one":
-                                    batch = batch / 127.5 - 1.0
-                            predictions = heatmap_model.predict(batch, verbose=0)
-                            return np.clip(predictions[:, heatmap_class_idx], 0.0, 1.0)
-
-                        if explanation_method not in explanation_cache:
-                            with st.spinner(
-                                t("generating_explanation").format(
-                                    method=explanation_method
+                    if explanation_method not in explanation_cache:
+                        with st.spinner(
+                            t("generating_explanation").format(
+                                method=explanation_method
+                            )
+                        ):
+                            if explanation_method == "Grad-CAM":
+                                cam, _ = make_gradcam(
+                                    heatmap_model,
+                                    heatmap_input,
+                                    class_idx=heatmap_class_idx,
                                 )
-                            ):
-                                if explanation_method == "Grad-CAM":
-                                    cam, _ = make_gradcam(
-                                        heatmap_model,
-                                        heatmap_input,
-                                        class_idx=heatmap_class_idx,
-                                    )
-                                elif explanation_method == "LIME":
-                                    def lime_probabilities(images):
-                                        scores = target_class_probabilities(images)
-                                        return np.column_stack((1.0 - scores, scores))
+                            elif explanation_method == "LIME":
+                                def lime_probabilities(images):
+                                    scores = target_class_probabilities(images)
+                                    return np.column_stack((1.0 - scores, scores))
 
-                                    cam = make_lime_heatmap(
-                                        np.asarray(img),
-                                        lime_probabilities,
-                                    )
-                                else:
-                                    cam = make_shap_heatmap(
-                                        np.asarray(img),
-                                        target_class_probabilities,
-                                    )
-                            explanation_cache[explanation_method] = cam
+                                cam = make_lime_heatmap(
+                                    np.asarray(img),
+                                    lime_probabilities,
+                                )
+                            else:
+                                cam = make_shap_heatmap(
+                                    np.asarray(img),
+                                    target_class_probabilities,
+                                )
+                        explanation_cache[explanation_method] = cam
 
-                        cam = explanation_cache[explanation_method]
-                        if float(np.max(cam)) <= 1e-8:
-                            st.info(t("heatmap_no_highlights"))
-                        st.image(overlay_heatmap(img, cam), width="stretch")
+                    cam = explanation_cache[explanation_method]
+                    if float(np.max(cam)) <= 1e-8:
+                        st.info(t("heatmap_no_highlights"))
+                    st.image(overlay_heatmap(img, cam), width="stretch")
 
 st.caption(t("footer"))
